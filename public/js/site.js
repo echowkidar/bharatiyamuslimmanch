@@ -87,7 +87,7 @@
     const a = e.target.closest('[data-lightbox]');
     if (a) { e.preventDefault(); const l = items(); showPhoto(l, l.indexOf(a)); return; }
     const v = e.target.closest('[data-video]');
-    if (v) { e.preventDefault(); openLb(`<button class="x" aria-label="close">×</button><iframe src="https://www.youtube-nocookie.com/embed/${encodeURIComponent(v.dataset.video)}?autoplay=1&rel=0" allow="autoplay; encrypted-media; picture-in-picture" allowfullscreen title="video"></iframe>`); return; }
+    if (v) { e.preventDefault(); openLb(`<button class="x" aria-label="close">×</button><iframe src="https://www.youtube-nocookie.com/embed/${encodeURIComponent(v.dataset.video)}?autoplay=1&rel=0" allow="autoplay; encrypted-media; picture-in-picture" referrerpolicy="strict-origin-when-cross-origin" allowfullscreen title="video"></iframe>`); return; }
     const c = e.target.closest('[data-copy]');
     if (c) { navigator.clipboard && navigator.clipboard.writeText(c.dataset.copy); const t = c.textContent; c.textContent = '✓'; setTimeout(() => (c.textContent = t), 1500); }
     if (e.target.closest('[data-print]')) window.print();

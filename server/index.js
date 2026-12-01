@@ -13,6 +13,7 @@ app.set('trust proxy', 1);
 app.disable('x-powered-by');
 const https = /^https:/.test(cfg.SITE_URL);
 app.use(helmet({
+  referrerPolicy: { policy: 'strict-origin-when-cross-origin' }, // YouTube embeds need a referrer (else Error 153)
   contentSecurityPolicy: {
     useDefaults: false,
     directives: {
