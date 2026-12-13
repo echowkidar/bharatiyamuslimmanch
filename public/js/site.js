@@ -126,6 +126,17 @@
   });
 })();
 
+// ===== PDF viewer: embed only where the browser can show PDFs inline; others keep the "open PDF" button =====
+(() => {
+  const box = document.querySelector('[data-pdf]');
+  if (!box || !navigator.pdfViewerEnabled || matchMedia('(max-width: 760px)').matches) return;
+  const f = document.createElement('iframe');
+  f.src = box.dataset.pdf + '#view=FitH'; f.title = box.dataset.title;
+  // after load: a large PDF must not hold back the page's load event (and with it the preloader)
+  const show = () => box.replaceChildren(f);
+  if (document.readyState === 'complete') show(); else addEventListener('load', show, { once: true });
+})();
+
 // ===== membership popup (shown first on every new visit) =====
 (() => {
   const m = document.getElementById('joinModal'); if (!m) return;

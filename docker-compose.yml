@@ -16,6 +16,7 @@ services:
       ADMIN_USER: ${ADMIN_USER:-admin}
       ADMIN_PASSWORD: ${ADMIN_PASSWORD:?set ADMIN_PASSWORD for the first admin login}
       ADMIN_RESET: ${ADMIN_RESET:-0}
+      PDF_MAX_MB: ${PDF_MAX_MB:-25}
       # --- payments: phonepe | manual | mock ---
       PAYMENT_MODE: ${PAYMENT_MODE:-manual}
       UPI_ID: ${UPI_ID:-}

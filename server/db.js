@@ -55,6 +55,14 @@ CREATE TABLE IF NOT EXISTS notices(
 CREATE TABLE IF NOT EXISTS pages(
   id INTEGER PRIMARY KEY, slug TEXT UNIQUE NOT NULL, title TEXT NOT NULL, body TEXT, updated_at TEXT DEFAULT CURRENT_TIMESTAMP
 );
+CREATE TABLE IF NOT EXISTS documents(
+  id INTEGER PRIMARY KEY AUTOINCREMENT, -- ids are never reused, so a shared link can't end up on another PDF
+  title TEXT NOT NULL, title_en TEXT, description TEXT, category TEXT NOT NULL DEFAULT 'other',
+  file TEXT NOT NULL, size INTEGER NOT NULL DEFAULT 0, status TEXT NOT NULL DEFAULT 'draft', pinned INTEGER NOT NULL DEFAULT 0,
+  published_at TEXT, views INTEGER NOT NULL DEFAULT 0, downloads INTEGER NOT NULL DEFAULT 0, created_by TEXT,
+  created_at TEXT DEFAULT CURRENT_TIMESTAMP, updated_at TEXT DEFAULT CURRENT_TIMESTAMP
+);
+CREATE INDEX IF NOT EXISTS idx_documents_pub ON documents(status, pinned, published_at);
 CREATE TABLE IF NOT EXISTS campaigns(
   id INTEGER PRIMARY KEY, title TEXT NOT NULL, description TEXT, target INTEGER DEFAULT 0, active INTEGER DEFAULT 1
 );
@@ -99,7 +107,7 @@ const DEFAULT_SETTINGS = {
   hero_sub_en: 'A national platform working within the Constitution for education, justice, livelihood and peace.',
   office_address: 'नई दिल्ली, भारत',
   phone: '',
-  email: 'info@bharatiyamuslimmanch.org',
+  email: 'bharatiyamuslimmanch@gmail.com',
   whatsapp: '',
   facebook: 'https://www.facebook.com/mumtaz.alam.1650',
   x: '',
@@ -121,6 +129,13 @@ const getS = db.prepare('SELECT value FROM settings WHERE key=?');
 const putS = db.prepare('INSERT INTO settings(key,value) VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value');
 const insS = db.prepare('INSERT OR IGNORE INTO settings(key,value) VALUES(?,?)');
 for (const [k, v] of Object.entries(DEFAULT_SETTINGS)) insS.run(k, v);
+
+// One-time data migrations (PRAGMA user_version = last one applied)
+if (raw.prepare('PRAGMA user_version').get().user_version < 1) {
+  // existing sites have the old default stored; an address the admin typed in is left alone
+  db.prepare("UPDATE settings SET value=? WHERE key='email' AND value='info@bharatiyamuslimmanch.org'").run(DEFAULT_SETTINGS.email);
+  raw.exec('PRAGMA user_version = 1');
+}
 
 let cache = null;
 function settings() {

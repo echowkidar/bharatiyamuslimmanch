@@ -11,6 +11,7 @@ const cfg = require('../config');
 const U = require('../util');
 const S = require('../services');
 const V = require('../views');
+const D = require('../documents');
 
 const r = express.Router();
 const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 12 * 1024 * 1024, files: 30 } });
@@ -119,6 +120,8 @@ const RES = {
   leaders: { group: 'content', cols: ['name', 'name_en', 'title', 'title_en', 'bio', 'photo', 'grp', 'sort', 'facebook', 'x', 'youtube', 'phone', 'active'], search: ['name', 'title'], order: `CASE grp WHEN 'patron' THEN 0 WHEN 'convenor' THEN 1 WHEN 'national' THEN 2 ELSE 3 END, sort, id` },
   albums: { group: 'content', cols: ['title', 'description', 'cover', 'sort', 'event_date', 'active'], search: ['title'], order: 'event_date DESC, id DESC', counts: `(SELECT COUNT(*) FROM media m WHERE m.album_id=albums.id) AS n` },
   media: { group: 'content', cols: ['caption', 'sort', 'album_id'], search: ['caption'], order: 'id DESC', filter: ['album_id', 'type'], onDelete: (row) => unlink(row.file) },
+  // created/edited through the /documents routes below (multipart); list and delete are generic
+  documents: { group: 'content', cols: ['status', 'category'], search: ['title', 'title_en', 'description'], order: 'pinned DESC, COALESCE(published_at,created_at) DESC, id DESC', filter: ['category'], noCreate: true, noUpdate: true, hide: ['file'], onDelete: (row) => D.remove(row.file) },
   events: { group: 'content', cols: ['title', 'description', 'venue', 'event_date', 'image', 'status'], search: ['title', 'venue'], order: 'event_date DESC' },
   units: {
     group: 'content', cols: ['state_code', 'district', 'head_name', 'head_title', 'phone', 'email', 'address', 'active'], search: ['state', 'district', 'head_name'], order: 'state, district', extra: ['state'],
@@ -195,6 +198,7 @@ r.post('/r/:res', resOf, (req, res) => {
 });
 r.put('/r/:res/:id', resOf, (req, res) => {
   const c = req.rc, n = req.rn;
+  if (c.noUpdate) return fail(res, 'not allowed', 405);
   const old = db.prepare(`SELECT * FROM ${n} WHERE id=?`).get(req.params.id);
   if (!old) return fail(res, 'not found', 404);
   let d = pickData(c, req.body || {});
@@ -217,6 +221,54 @@ r.delete('/r/:res/:id', resOf, (req, res) => {
   c.onDelete && c.onDelete(old);
   if (n === 'press') { unlink(old.cover); unlink(old.attachment); }
   log(req, n + '.delete', req.params.id); ok(res);
+});
+
+// -------------------------------------------------------- documents (PDF)
+const docText = (v, n) => String(v ?? '').replace(/\r\n/g, '\n').trim().slice(0, n);
+function docData(b, old) {
+  const d = {
+    title: docText(b.title, 250), title_en: docText(b.title_en, 250), description: docText(b.description, 2000),
+    category: b.category, status: b.status, pinned: +b.pinned ? 1 : 0, published_at: docText(b.published_at, 10) || null,
+  };
+  if (!d.title) throw new Error('शीर्षक आवश्यक है।');
+  if (!D.category(d.category)) throw new Error('श्रेणी चुनें।');
+  if (!['published', 'draft'].includes(d.status)) throw new Error('स्थिति सही नहीं है।');
+  if (d.published_at && (!/^\d{4}-\d{2}-\d{2}$/.test(d.published_at) || isNaN(new Date(d.published_at)))) throw new Error('तिथि सही नहीं है।');
+  if (!d.published_at) d.published_at = (old && old.published_at) || (d.status === 'published' ? U.todayISO() : null);
+  return d;
+}
+// Create and edit share one path: validate fields + file, write the row, and never leave an orphan file behind.
+const saveDoc = (req, res) => {
+  let stored = null, saved = false;
+  try {
+    const old = req.params.id ? db.prepare('SELECT * FROM documents WHERE id=?').get(req.params.id) : null;
+    if (req.params.id && !old) return fail(res, 'दस्तावेज़ नहीं मिला।', 404);
+    let d;
+    try {
+      d = docData(req.body || {}, old);
+      if (!old && !req.file) throw new Error('PDF फ़ाइल चुनें।');
+      if (req.file) { stored = D.store(req.file); Object.assign(d, stored); }
+    } catch (e) { return fail(res, e.message); }
+    const now = U.nowSql();
+    Object.assign(d, { updated_at: now }, old ? {} : { created_by: req.user.username, created_at: now });
+    const keys = Object.keys(d), vals = keys.map((k) => d[k]);
+    let id = old && old.id;
+    if (old) db.prepare(`UPDATE documents SET ${keys.map((k) => k + '=?').join(',')} WHERE id=?`).run(...vals, id);
+    else id = Number(db.prepare(`INSERT INTO documents(${keys.join(',')}) VALUES(${keys.map(() => '?').join(',')})`).run(...vals).lastInsertRowid);
+    saved = true;
+    if (old && stored) D.remove(old.file);
+    log(req, old ? 'documents.update' : 'documents.create', `${id} ${d.title}${old && stored ? ' (PDF replaced)' : ''}`);
+    ok(res, { id });
+  } finally {
+    if (req.file) D.rm(req.file.path);
+    if (stored && !saved) D.remove(stored.file);
+  }
+};
+r.post('/documents', can('content'), D.upload, saveDoc);
+r.put('/documents/:id', can('content'), D.upload, saveDoc);
+r.get('/documents/:id/file', can('content'), (req, res) => { // preview, drafts included
+  const d = db.prepare('SELECT * FROM documents WHERE id=?').get(req.params.id);
+  d ? D.send(res, () => fail(res, 'फ़ाइल नहीं मिली।', 404), d) : fail(res, 'not found', 404);
 });
 
 // ------------------------------------------------------------------ media
@@ -466,7 +518,7 @@ r.put('/settings', can('super'), (req, res) => {
 });
 r.get('/audit', can('super'), (req, res) => ok(res, { rows: db.prepare('SELECT * FROM audit ORDER BY id DESC LIMIT 300').all() }));
 r.get('/lookups', can('any'), (req, res) => ok(res, {
-  states: U.STATES, campaigns: db.prepare('SELECT id,title FROM campaigns ORDER BY id DESC').all(), albums: db.prepare('SELECT id,title FROM albums ORDER BY id DESC').all(),
+  states: U.STATES, docCategories: D.CATEGORIES, docMaxMb: D.MAX_MB, campaigns: db.prepare('SELECT id,title FROM campaigns ORDER BY id DESC').all(), albums: db.prepare('SELECT id,title FROM albums ORDER BY id DESC').all(),
   designations: db.prepare(`SELECT DISTINCT designation d FROM members WHERE designation IS NOT NULL`).all().map((x) => x.d),
 }));
 

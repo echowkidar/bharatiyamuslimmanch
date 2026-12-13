@@ -8,6 +8,7 @@ const U = require('../util');
 const V = require('../views');
 const S = require('../services');
 const phonepe = require('../phonepe');
+const D = require('../documents');
 
 const r = express.Router();
 const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 6 * 1024 * 1024, files: 1 } });
@@ -57,6 +58,34 @@ r.get('/gallery/:id', (req, res, next) => {
   if (!a) return next();
   const photos = db.prepare(`SELECT * FROM media WHERE album_id=? AND type='photo' ORDER BY sort,id`).all(a.id);
   html(res, V.albumPage(V.ctxOf(req), a, photos));
+});
+// --------------------------------------------------------- documents (PDF)
+r.get('/documents', (req, res) => {
+  const per = 12, cat = D.category(req.query.cat) ? req.query.cat : '';
+  const q = (typeof req.query.q === 'string' ? req.query.q : '').trim().slice(0, 80);
+  const where = [`status='published'`], args = [];
+  if (cat) { where.push('category=?'); args.push(cat); }
+  if (q) { const s = '%' + q.replace(/[\\%_]/g, '\\$&') + '%'; where.push(`(title LIKE ? ESCAPE '\\' OR title_en LIKE ? ESCAPE '\\' OR description LIKE ? ESCAPE '\\')`); args.push(s, s, s); }
+  const W = where.join(' AND ');
+  const total = db.prepare(`SELECT COUNT(*) n FROM documents WHERE ${W}`).get(...args).n;
+  const pages = Math.max(1, Math.ceil(total / per)), page = Math.min(pages, Math.max(1, parseInt(req.query.page) || 1));
+  const rows = db.prepare(`SELECT * FROM documents WHERE ${W} ORDER BY pinned DESC, published_at DESC, id DESC LIMIT ? OFFSET ?`).all(...args, per, (page - 1) * per);
+  const cats = db.prepare(`SELECT category, COUNT(*) n FROM documents WHERE status='published' GROUP BY category`).all();
+  html(res, V.documentsPage(V.ctxOf(req), { rows, page, pages, cat, q, cats }));
+});
+const pubDoc = (req, res, next) => {
+  req.doc = /^\d{1,12}$/.test(req.params.id) && db.prepare(`SELECT * FROM documents WHERE id=? AND status='published'`).get(+req.params.id);
+  req.doc ? next() : next('route');
+};
+r.get('/documents/:id', pubDoc, (req, res) => {
+  db.prepare('UPDATE documents SET views=views+1 WHERE id=?').run(req.doc.id);
+  html(res, V.documentPage(V.ctxOf(req), req.doc));
+});
+r.get('/documents/:id/view', pubDoc, (req, res, next) => D.send(res, next, req.doc));
+r.get('/documents/:id/download', pubDoc, (req, res, next) => {
+  // a resumed/partial request is the same download, so count only requests that start at byte 0
+  if (req.method === 'GET' && !/^bytes=[1-9]/.test(req.get('range') || '')) db.prepare('UPDATE documents SET downloads=downloads+1 WHERE id=?').run(req.doc.id);
+  D.send(res, next, req.doc, { download: true });
 });
 r.get('/events', (req, res) => html(res, V.eventsPage(V.ctxOf(req), db.prepare(`SELECT * FROM events WHERE status='published' ORDER BY event_date DESC`).all())));
 r.get('/units', (req, res) => html(res, V.unitsPage(V.ctxOf(req), db.prepare(`SELECT * FROM units WHERE active=1 ORDER BY state, district`).all())));
@@ -226,9 +255,10 @@ r.get('/receipt/:id', orderGuard, (req, res, next) => {
 
 // ----------------------------------------------------------------- SEO
 r.get('/sitemap.xml', (req, res) => {
-  const urls = ['/', '/about', '/leaders', '/press', '/gallery', '/events', '/units', '/join', '/donate', '/contact', '/card'];
+  const urls = ['/', '/about', '/leaders', '/press', '/gallery', '/documents', '/events', '/units', '/join', '/donate', '/contact', '/card'];
   db.prepare(`SELECT id,published_at FROM press WHERE status='published'`).all().forEach((p) => urls.push('/press/' + p.id));
   db.prepare(`SELECT id FROM albums WHERE active=1`).all().forEach((a) => urls.push('/gallery/' + a.id));
+  db.prepare(`SELECT id FROM documents WHERE status='published'`).all().forEach((d) => urls.push('/documents/' + d.id));
   res.type('xml').send(`<?xml version="1.0" encoding="UTF-8"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">${urls.map((u) => `<url><loc>${cfg.SITE_URL}${u}</loc></url>`).join('')}</urlset>`);
 });
 r.get('/robots.txt', (req, res) => res.type('text').send(`User-agent: *\nAllow: /\nDisallow: /admin\nDisallow: /api/\nDisallow: /pay/\nDisallow: /receipt/\nDisallow: /card/\nSitemap: ${cfg.SITE_URL}/sitemap.xml\n`));

@@ -109,7 +109,7 @@ const MENU = [
   ['', null, [['dashboard', '📊 डैशबोर्ड', 'any']]],
   ['सदस्य एवं संगठन', null, [['members', '👥 सदस्य', 'members'], ['units', '🗺️ राज्य/ज़िला इकाइयाँ', 'content'], ['leaders', '🧑‍💼 नेतृत्व', 'content']]],
   ['धन एवं लेखा', null, [['donations', '💰 दान / भुगतान', 'finance'], ['finance', '📈 वित्त रिपोर्ट', 'finance'], ['expenses', '🧾 खर्च', 'finance'], ['campaigns', '🎯 अभियान', 'finance']]],
-  ['वेबसाइट सामग्री', null, [['press', '📰 प्रेस विज्ञप्ति', 'content'], ['gallery', '📸 गैलरी', 'content'], ['events', '📅 कार्यक्रम', 'content'], ['notices', '📢 सूचना पट्टी', 'content'], ['pages', '📄 पेज', 'content'], ['messages', '✉️ संदेश', 'content']]],
+  ['वेबसाइट सामग्री', null, [['press', '📰 प्रेस विज्ञप्ति', 'content'], ['gallery', '📸 गैलरी', 'content'], ['documents', '📑 PDF दस्तावेज़', 'content'], ['events', '📅 कार्यक्रम', 'content'], ['notices', '📢 सूचना पट्टी', 'content'], ['pages', '📄 पेज', 'content'], ['messages', '✉️ संदेश', 'content']]],
   ['प्रशासन', null, [['users', '🔐 उपयोगकर्ता', 'super'], ['settings', '⚙️ सेटिंग्स', 'super'], ['audit', '🕵️ गतिविधि लॉग', 'super']]],
 ];
 const GROUPS = { any: ['super', 'editor', 'accounts'], members: ['super', 'editor'], content: ['super', 'editor'], finance: ['super', 'accounts'], super: ['super'] };
@@ -209,6 +209,81 @@ function crudView(key) {
   };
 }
 ['press', 'events', 'leaders', 'units', 'notices', 'pages', 'campaigns', 'expenses', 'messages', 'users'].forEach((k) => (VIEWS[k] = crudView(k)));
+
+// ---------------------------------------------------------------- PDF documents
+const fmtSize = (n) => (n >= 1048576 ? (n / 1048576).toFixed(1) + ' MB' : Math.max(1, Math.round(n / 1024)) + ' KB');
+// XHR instead of fetch: fetch has no upload progress
+const sendForm = (method, path, fd, onProgress) => new Promise((resolve, reject) => {
+  const x = new XMLHttpRequest();
+  x.open(method, '/api/admin' + path); x.setRequestHeader('X-Requested-With', 'XMLHttpRequest');
+  x.upload.onprogress = (e) => e.lengthComputable && onProgress(e.loaded / e.total);
+  x.onerror = () => reject(new Error('नेटवर्क समस्या — अपलोड पूरा नहीं हुआ। दोबारा कोशिश करें।'));
+  x.onload = () => {
+    let j; try { j = JSON.parse(x.responseText); } catch (e) { j = { ok: false, error: x.status === 413 ? 'फ़ाइल बहुत बड़ी है।' : 'सर्वर में समस्या हुई।' }; }
+    if (x.status === 401) j.error = 'सत्र समाप्त हो गया। दूसरे टैब में लॉगिन करके फिर सहेजें।';
+    j.ok ? resolve(j) : reject(new Error(j.error || 'त्रुटि'));
+  };
+  x.send(fd);
+});
+VIEWS.documents = async (main) => {
+  const cats = LOOK.docCategories.map((c) => [c.key, c.hi]), catName = Object.fromEntries(cats), maxMb = LOOK.docMaxMb;
+  let q = '', st = '', cat = '', page = 1, rows = {}, timer;
+  const opt = (a) => a.map(([v, l]) => `<option value="${esc(v)}">${esc(l)}</option>`).join('');
+  main.innerHTML = head('PDF दस्तावेज़', `<input id="q" placeholder="खोजें…"><select id="cat"><option value="">सभी श्रेणियाँ</option>${opt(cats)}</select><select id="st"><option value="">सभी</option>${opt([['published', STATUS_HI.published], ['draft', STATUS_HI.draft]])}</select><button class="btn pri" id="add">+ PDF जोड़ें</button>`)
+    + `<p class="mut">प्रकाशित PDF वेबसाइट के <a href="/documents" target="_blank">दस्तावेज़</a> पेज पर दिखती है। ड्राफ़्ट सिर्फ़ एडमिन देख सकते हैं।</p><div class="tw"><table id="tb"></table></div><div class="row" id="pg" style="margin-top:.8rem"></div>`;
+  const load = guard(async () => {
+    const j = await api('/r/documents?' + qs({ q, status: st, category: cat, page, limit: 50 }));
+    const tb = $('#tb', main); if (!tb) return; // user moved to another screen meanwhile
+    rows = Object.fromEntries(j.rows.map((r) => [r.id, r]));
+    tb.innerHTML = '<tr><th>शीर्षक</th><th>श्रेणी</th><th>आकार</th><th>स्थिति</th><th>तिथि</th><th>व्यू / डाउनलोड</th><th></th></tr>' + (j.rows.map((r) => `<tr><td>${+r.pinned ? '📌 ' : ''}${esc(r.title)}</td><td>${esc(catName[r.category] || r.category)}</td><td style="white-space:nowrap">${fmtSize(r.size)}</td><td>${pill(r.status)}</td><td style="white-space:nowrap">${esc(r.published_at || '—')}</td><td>${r.views} / ${r.downloads}</td><td style="white-space:nowrap"><a class="btn sm" href="/api/admin/documents/${r.id}/file" target="_blank">देखें</a> ${r.status === 'published' ? `<button class="btn sm" data-c="${r.id}">लिंक कॉपी</button> ` : ''}<button class="btn sm" data-e="${r.id}">संपादित</button> <button class="btn sm bad" data-d="${r.id}">हटाएँ</button></td></tr>`).join('') || '<tr><td colspan="7" class="mut">कोई PDF नहीं मिली</td></tr>');
+    const pages = Math.ceil(j.total / j.per);
+    $('#pg', main).innerHTML = pages > 1 ? `<button class="btn sm" data-p="${page - 1}" ${page <= 1 ? 'disabled' : ''}>← पिछला</button><span class="mut">${page} / ${pages}</span><button class="btn sm" data-p="${page + 1}" ${page >= pages ? 'disabled' : ''}>अगला →</button>` : '';
+  });
+  const edit = (row) => {
+    const fields = [{ k: 'title', label: 'शीर्षक (हिंदी)', req: 1, full: 1, max: 250 }, { k: 'title_en', label: 'Title (English, वैकल्पिक)', full: 1, max: 250 }, { k: 'description', label: 'विवरण (वैकल्पिक)', t: 'textarea', full: 1 },
+      { k: 'category', label: 'श्रेणी', t: 'select', opts: cats }, { k: 'published_at', label: 'तिथि (खाली = आज)', t: 'date' }, { k: 'status', label: 'स्थिति', t: 'select', opts: [['published', 'प्रकाशित'], ['draft', 'ड्राफ़्ट']] }, { k: 'pinned', label: '📌 सबसे ऊपर दिखाएँ', t: 'check' }];
+    const m = modal(`<h3>PDF दस्तावेज़ — ${row ? 'संपादित' : 'नया'}</h3><form><label class="drop"><input type="file" accept="application/pdf,.pdf"><b>${row ? 'PDF बदलने के लिए नई फ़ाइल चुनें (वैकल्पिक)' : 'PDF यहाँ खींचकर छोड़ें या क्लिक करके चुनें'}</b><span class="mut sm" data-fn>${row ? 'मौजूदा फ़ाइल: ' + fmtSize(row.size) : `अधिकतम ${maxMb} MB`}</span></label>
+      <div class="fg">${fields.map((f) => fieldHtml(f, row ? row[f.k] : undefined)).join('')}</div><progress max="1" value="0" hidden></progress><p class="err" role="alert"></p><div class="row"><button class="btn pri">सहेजें</button><button type="button" class="btn" data-x>बंद करें</button></div></form>`);
+    const form = $('form', m), drop = $('.drop', m), inp = $('input[type=file]', m), err = $('.err', m), bar = $('progress', m), save = $('.btn.pri', m), title = $('[name=title]', m);
+    let file = null;
+    const pick = (f) => {
+      if (!f) return; err.textContent = '';
+      if (!/\.pdf$/i.test(f.name) && f.type !== 'application/pdf') { err.textContent = 'सिर्फ़ PDF फ़ाइल चुनें।'; return; }
+      if (f.size > maxMb * 1048576) { err.textContent = `PDF ${maxMb} MB से छोटी होनी चाहिए। (यह ${fmtSize(f.size)} की है)`; return; }
+      file = f; $('[data-fn]', m).textContent = `✓ ${f.name} (${fmtSize(f.size)})`;
+      if (!title.value.trim()) title.value = f.name.replace(/\.pdf$/i, '').replace(/[_-]+/g, ' ').trim();
+    };
+    inp.onchange = () => pick(inp.files[0]);
+    ['dragenter', 'dragover'].forEach((t) => drop.addEventListener(t, (e) => { e.preventDefault(); drop.classList.add('over'); }));
+    ['dragleave', 'drop'].forEach((t) => drop.addEventListener(t, (e) => { e.preventDefault(); drop.classList.remove('over'); }));
+    drop.addEventListener('drop', (e) => pick(e.dataTransfer.files[0]));
+    $('[data-x]', m).onclick = () => m.remove();
+    form.onsubmit = async (e) => {
+      e.preventDefault(); err.textContent = '';
+      if (!row && !file) { err.textContent = 'PDF फ़ाइल चुनें।'; return; }
+      const fd = new FormData();
+      Object.entries(readForm(form, fields)).forEach(([k, v]) => fd.append(k, v));
+      if (file) fd.append('file', file);
+      save.disabled = true; bar.hidden = !file;
+      try {
+        await sendForm(row ? 'PUT' : 'POST', '/documents' + (row ? '/' + row.id : ''), fd, (p) => { bar.value = p; });
+        m.remove(); toast('सहेज लिया'); load();
+      } catch (er) { err.textContent = er.message; save.disabled = false; bar.hidden = true; bar.value = 0; }
+    };
+  };
+  $('#q', main).oninput = (e) => { q = e.target.value; page = 1; clearTimeout(timer); timer = setTimeout(load, 250); };
+  $('#st', main).onchange = (e) => { st = e.target.value; page = 1; load(); };
+  $('#cat', main).onchange = (e) => { cat = e.target.value; page = 1; load(); };
+  main.onclick = guard(async (e) => {
+    const b = e.target.closest('button'); if (!b) return;
+    if (b.id === 'add') edit(null);
+    else if (b.dataset.e) edit(rows[b.dataset.e]);
+    else if (b.dataset.p) { page = +b.dataset.p; load(); }
+    else if (b.dataset.c) { await navigator.clipboard.writeText(`${location.origin}/documents/${b.dataset.c}`); toast('लिंक कॉपी हो गया'); }
+    else if (b.dataset.d && confirm(`"${rows[b.dataset.d].title}" को हमेशा के लिए हटाएँ? PDF फ़ाइल भी हट जाएगी।`)) { await api('/r/documents/' + b.dataset.d, { method: 'DELETE' }); toast('हटाया गया'); load(); }
+  });
+  load();
+};
 
 // ---------------------------------------------------------------- gallery
 VIEWS.gallery = async (main) => {

@@ -3,6 +3,7 @@ const helmet = require('helmet');
 const compression = require('compression');
 const cookieParser = require('cookie-parser');
 const path = require('path');
+const fs = require('fs');
 const cfg = require('./config');
 const { db } = require('./db');
 require('./seed').run();
@@ -23,7 +24,7 @@ app.use(helmet({
       imgSrc: ["'self'", 'data:', 'blob:', 'https://i.ytimg.com'],
       fontSrc: ["'self'"],
       connectSrc: ["'self'"],
-      frameSrc: ['https://www.youtube-nocookie.com', 'https://www.google.com'],
+      frameSrc: ["'self'", 'https://www.youtube-nocookie.com', 'https://www.google.com'],
       objectSrc: ["'none'"],
       baseUri: ["'self'"],
       formAction: ["'self'"],
@@ -44,7 +45,9 @@ app.use('/uploads', express.static(cfg.UPLOAD_DIR, { maxAge: '30d', immutable: t
 app.use(express.static(path.join(cfg.ROOT, 'public'), { maxAge: cfg.PROD ? '7d' : 0, index: false, extensions: [] }));
 
 app.use('/admin', (req, res, next) => { res.setHeader('X-Robots-Tag', 'noindex'); next(); });
-app.get('/admin', (req, res) => res.sendFile(path.join(cfg.ROOT, 'public', 'admin', 'index.html')));
+// ?v= changes on every deploy, so admins never run a stale cached panel
+const adminHtml = fs.readFileSync(path.join(cfg.ROOT, 'public', 'admin', 'index.html'), 'utf8').replace(/\/admin\/admin\.(?:js|css)/g, `$&?v=${cfg.VERSION}`);
+app.get('/admin', (req, res) => res.set('Cache-Control', 'no-cache').type('html').send(adminHtml));
 app.use('/api/admin', require('./routes/admin'));
 app.use(require('./routes/public'));
 

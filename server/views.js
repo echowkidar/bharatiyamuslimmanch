@@ -1,6 +1,7 @@
 const { db, settings } = require('./db');
 const cfg = require('./config');
 const U = require('./util');
+const D = require('./documents');
 const { esc, fmtDate, STATES } = U;
 
 // ---------------------------------------------------------------- context
@@ -38,7 +39,7 @@ function layout(c, { title, desc, body, active = '', home = false, og, noindex =
     .map((n) => (n.link ? `<a href="${esc(n.link)}">${esc(n.text)}</a>` : `<span>${esc(n.text)}</span>`)).join('<i>✦</i>');
   const nav = [
     ['home', '/', L('होम', 'Home')], ['about', '/about', L('मंच परिचय', 'About')], ['leaders', '/leaders', L('नेतृत्व', 'Leadership')],
-    ['press', '/press', L('प्रेस विज्ञप्ति', 'Press')], ['gallery', '/gallery', L('गैलरी', 'Gallery')], ['events', '/events', L('कार्यक्रम', 'Events')],
+    ['press', '/press', L('प्रेस विज्ञप्ति', 'Press')], ['gallery', '/gallery', L('गैलरी', 'Gallery')], ['documents', '/documents', L('दस्तावेज़', 'Documents')], ['events', '/events', L('कार्यक्रम', 'Events')],
     ['units', '/units', L('राज्य इकाइयाँ', 'State Units')], ['contact', '/contact', L('संपर्क', 'Contact')],
   ];
   const otherLang = lang === 'hi' ? 'en' : 'hi';
@@ -91,7 +92,7 @@ ${joinPopup(c)}
     <div><h4>${L('मंच', 'The Manch')}</h4>
       <a href="/about">${L('मंच परिचय', 'About us')}</a><a href="/leaders">${L('नेतृत्व', 'Leadership')}</a><a href="/units">${L('राज्य इकाइयाँ', 'State units')}</a><a href="/p/constitution">${L('उद्देश्य एवं संविधान', 'Aims & Constitution')}</a></div>
     <div><h4>${L('मीडिया', 'Media')}</h4>
-      <a href="/press">${L('प्रेस विज्ञप्ति', 'Press releases')}</a><a href="/gallery">${L('फ़ोटो गैलरी', 'Photo gallery')}</a><a href="/gallery?tab=video">${L('वीडियो', 'Videos')}</a><a href="/events">${L('कार्यक्रम', 'Events')}</a></div>
+      <a href="/press">${L('प्रेस विज्ञप्ति', 'Press releases')}</a><a href="/gallery">${L('फ़ोटो गैलरी', 'Photo gallery')}</a><a href="/gallery?tab=video">${L('वीडियो', 'Videos')}</a><a href="/documents">${L('दस्तावेज़ (PDF)', 'Documents (PDF)')}</a><a href="/events">${L('कार्यक्रम', 'Events')}</a></div>
     <div><h4>${L('जुड़ें', 'Get involved')}</h4>
       <a href="/join">${L('सदस्यता फॉर्म', 'Become a member')}</a><a href="/card">${L('अपना सदस्यता कार्ड पाएँ', 'Get your member card')}</a><a href="/donate">${L('दान / सहयोग', 'Donate')}</a><a href="/contact">${L('संपर्क करें', 'Contact us')}</a></div>
     <div><h4>${L('संपर्क', 'Contact')}</h4>
@@ -177,6 +178,7 @@ function home(c) {
   const events = db.prepare(`SELECT * FROM events WHERE status='published' ORDER BY event_date DESC LIMIT 3`).all();
   const photos = db.prepare(`SELECT m.* FROM media m LEFT JOIN albums a ON a.id=m.album_id WHERE m.type='photo' AND (a.id IS NULL OR a.active=1) ORDER BY m.id DESC LIMIT 8`).all();
   const videos = db.prepare(`SELECT * FROM media WHERE type='video' ORDER BY id DESC LIMIT 3`).all();
+  const docs = db.prepare(`SELECT * FROM documents WHERE status='published' ORDER BY pinned DESC, published_at DESC, id DESC LIMIT 3`).all();
   const nMembers = db.prepare(`SELECT COUNT(*) n FROM members WHERE status='active'`).get().n + (parseInt(s.stat_members_extra) || 0);
   const nStates = Math.max(db.prepare(`SELECT COUNT(DISTINCT state_code) n FROM units WHERE active=1`).get().n, 0) + (parseInt(s.stat_states_extra) || 0);
   const nPress = db.prepare(`SELECT COUNT(*) n FROM press WHERE status='published'`).get().n;
@@ -246,6 +248,10 @@ function home(c) {
   <div class="sec-h reveal row"><div><span class="kicker">${L('कार्यक्रम', 'Events')}</span><h2>${L('आने वाले और हालिया कार्यक्रम', 'Upcoming & recent events')}</h2></div><a class="btn btn-ghost" href="/events">${L('सभी देखें', 'See all')} →</a></div>
   ${events.length ? `<div class="grid3">${events.map((e) => eventCard(c, e)).join('')}</div>` : empty(L('कार्यक्रमों की जानकारी जल्द जोड़ी जाएगी।', 'Event details will be added soon.'))}
 </div></section>
+
+${docs.length ? `<section class="sec"><div class="wrap">
+  <div class="sec-h reveal row"><div><span class="kicker">${L('दस्तावेज़', 'Documents')}</span><h2>${L('ज़रूरी दस्तावेज़ (PDF)', 'Important documents (PDF)')}</h2></div><a class="btn btn-ghost" href="/documents">${L('सभी देखें', 'View all')} →</a></div>
+  <div class="grid3">${docs.map((d) => docCard(c, d)).join('')}</div></div></section>` : ''}
 
 ${videos.length ? `<section class="sec"><div class="wrap"><div class="sec-h reveal row"><div><span class="kicker">${L('वीडियो', 'Video')}</span><h2>${L('मंच की आवाज़', 'Voice of the Manch')}</h2></div><a class="btn btn-ghost" href="/gallery?tab=video">${L('सभी वीडियो', 'All videos')} →</a></div>
   <div class="grid3">${videos.map((v) => videoCard(c, v)).join('')}</div></div></section>` : ''}
@@ -330,6 +336,36 @@ function albumPage(c, a, photos) {
   <section class="sec"><div class="wrap">${photos.length ? `<div class="masonry">${photos.map(photoTile).join('')}</div>` : empty(c.L('इस एल्बम में अभी फ़ोटो नहीं है।', 'No photos in this album yet.'))}
   <p class="center"><a class="btn btn-ghost" href="/gallery">← ${c.L('सभी एल्बम', 'All albums')}</a></p></div></section>`;
   return layout(c, { title: a.title, body, active: 'gallery', og: a.cover || undefined });
+}
+const docTitle = (c, d) => c.L(d.title, d.title_en || d.title);
+const docCat = (c, k) => { const x = D.category(k) || D.category('other'); return c.L(x.hi, x.en); };
+function docCard(c, d) {
+  const t = docTitle(c, d);
+  return `<article class="card doc-card reveal"><div class="doc-top"><span class="doc-ic" aria-hidden="true">PDF</span><div><span class="doc-cat">${esc(docCat(c, d.category))}${d.pinned ? ` • 📌 ${c.L('महत्वपूर्ण', 'Important')}` : ''}</span><h3><a href="/documents/${d.id}">${esc(t)}</a></h3></div></div>
+    ${d.description ? `<p>${esc(U.plain(d.description, 150))}</p>` : ''}
+    <div class="doc-meta"><time>${fmtDate(d.published_at, c.lang)}</time><span>${D.fmtSize(d.size)}</span></div>
+    <div class="doc-act"><a class="btn btn-gold" href="/documents/${d.id}" aria-label="${esc(c.L('देखें', 'View') + ': ' + t)}">${c.L('देखें', 'View')}</a><a class="btn btn-ghost" href="/documents/${d.id}/download" aria-label="${esc(c.L('डाउनलोड', 'Download') + ': ' + t)}">⬇ ${c.L('डाउनलोड', 'Download')}</a></div></article>`;
+}
+function documentsPage(c, { rows, page, pages, cat, q, cats }) {
+  const link = (o) => { const p = new URLSearchParams(Object.entries({ cat, q, ...o }).filter(([, v]) => v)).toString(); return '/documents' + (p ? '?' + p : ''); };
+  const n = Object.fromEntries(cats.map((x) => [x.category, x.n]));
+  const body = `${head(c, c.L('दस्तावेज़', 'Documents'), c.L('दस्तावेज़ एवं प्रकाशन', 'Documents & publications'), c.L('मंच के परिपत्र, फ़ॉर्म, रिपोर्ट और अन्य PDF यहाँ पढ़ें या डाउनलोड करें।', 'Read or download circulars, forms, reports and other PDFs.'))}
+  <section class="sec doc-sec"><div class="wrap">
+  ${cats.length ? `<div class="doc-bar"><div class="tabs"><a class="${cat ? '' : 'on'}" href="${esc(link({ cat: '' }))}">${c.L('सभी', 'All')}</a>${D.CATEGORIES.filter((x) => n[x.key]).map((x) => `<a class="${x.key === cat ? 'on' : ''}" href="${esc(link({ cat: x.key }))}">${esc(c.L(x.hi, x.en))}</a>`).join('')}</div>
+  <form class="doc-q" action="/documents" role="search">${cat ? `<input type="hidden" name="cat" value="${esc(cat)}">` : ''}<input type="search" name="q" value="${esc(q)}" maxlength="80" placeholder="${c.L('दस्तावेज़ खोजें…', 'Search documents…')}" aria-label="${c.L('दस्तावेज़ खोजें', 'Search documents')}"><button class="btn btn-ghost">${c.L('खोजें', 'Search')}</button></form></div>` : ''}
+  ${rows.length ? `<div class="grid3">${rows.map((d) => docCard(c, d)).join('')}</div>` : empty(q || cat ? c.L('कोई दस्तावेज़ नहीं मिला।', 'No documents found.') : c.L('अभी कोई दस्तावेज़ नहीं है।', 'No documents yet.'))}
+  ${pages > 1 ? `<nav class="pager" aria-label="${c.L('पृष्ठ', 'Pages')}">${Array.from({ length: pages }, (_, i) => `<a class="${i + 1 === page ? 'on' : ''}" href="${esc(link({ page: i + 1 }))}">${i + 1}</a>`).join('')}</nav>` : ''}</div></section>`;
+  return layout(c, { title: c.L('दस्तावेज़', 'Documents'), body, active: 'documents' });
+}
+function documentPage(c, d) {
+  const t = docTitle(c, d), page = `${cfg.SITE_URL}/documents/${d.id}`, view = `/documents/${d.id}/view`;
+  const body = `<section class="page-hero art-hero"><div class="wrap"><span class="kicker">${esc(docCat(c, d.category))} • ${fmtDate(d.published_at, c.lang)}</span><h1>${esc(t)}</h1>${d.description ? `<p class="lead">${nl2br(d.description)}</p>` : ''}
+  <div class="doc-act"><a class="btn btn-gold btn-lg" href="/documents/${d.id}/download">⬇ ${c.L('PDF डाउनलोड करें', 'Download PDF')} (${D.fmtSize(d.size)})</a><a class="btn btn-ghost btn-lg" href="${view}" target="_blank" rel="noopener">${c.L('नए टैब में खोलें', 'Open in new tab')} ↗</a></div></div></section>
+  <section class="sec doc-sec"><div class="wrap">
+  <div class="doc-view" data-pdf="${view}" data-title="${esc(t)}"><div class="doc-fallback"><span class="doc-ic" aria-hidden="true">PDF</span><p>${c.L('PDF पढ़ने के लिए उसे खोलें या डाउनलोड करें।', 'Open or download the PDF to read it.')}</p><a class="btn btn-gold" href="${view}" target="_blank" rel="noopener">${c.L('PDF खोलें', 'Open PDF')}</a></div></div>
+  <div class="share"><span>${c.L('साझा करें', 'Share')}:</span><a href="https://wa.me/?text=${encodeURIComponent(t + ' ' + page)}" target="_blank" rel="noopener">WhatsApp</a><a href="https://www.facebook.com/sharer/sharer.php?u=${encodeURIComponent(page)}" target="_blank" rel="noopener">Facebook</a><button type="button" data-copy="${esc(page)}">${c.L('लिंक कॉपी', 'Copy link')}</button></div>
+  <p class="center"><a class="btn btn-ghost" href="/documents">← ${c.L('सभी दस्तावेज़', 'All documents')}</a></p></div></section>`;
+  return layout(c, { title: t, desc: d.description || undefined, body, active: 'documents' });
 }
 function eventsPage(c, rows) {
   const today = U.todayISO();
@@ -554,7 +590,7 @@ function notFound(c) {
 }
 
 module.exports = {
-  ctxOf, layout, home, aboutPage, cmsPage, leadersPage, pressList, pressArticle, galleryPage, albumPage, eventsPage, unitsPage,
+  ctxOf, layout, home, aboutPage, cmsPage, leadersPage, pressList, pressArticle, galleryPage, albumPage, documentsPage, documentPage, eventsPage, unitsPage,
   joinPage, joinDone, donatePage, payStatusPage, upiPage, mockPage, utrDone, receiptPage, cardLookupPage, cardPage, verifyPage,
   contactPage, notFound, idCardHtml,
 };

@@ -36,3 +36,6 @@ table{width:100%;border-collapse:collapse;font-size:.9rem}th,td{padding:.55rem .
 .tabs{display:flex;gap:.4rem;margin-bottom:1rem;flex-wrap:wrap}.tabs button{padding:.4rem 1rem;border-radius:99px;border:1px solid var(--line);background:#fff}.tabs button.on{background:var(--pri);color:#fff;border-color:var(--pri)}
 .warnbox{background:#fff7e0;border:1px solid #f2d27a;border-radius:12px;padding:.7rem 1rem;margin-bottom:1rem}
 @media(max-width:860px){.shell{grid-template-columns:1fr}.side{position:static;height:auto;display:flex;flex-wrap:wrap;gap:.2rem}.side h6{display:none}.main{padding:1rem}.fg{grid-template-columns:1fr}}
+.drop{display:flex;flex-direction:column;align-items:center;gap:.3rem;padding:1.6rem 1rem;margin-bottom:1rem;border:2px dashed #b9c3e0;border-radius:14px;background:#f7f9ff;text-align:center;cursor:pointer}.drop:hover,.drop.over,.drop:focus-within{border-color:var(--pri2);background:#eaf0ff}.drop input{position:absolute;opacity:0;width:1px;height:1px}.drop span{overflow-wrap:anywhere}
+progress{width:100%;margin-top:.8rem;accent-color:var(--pri2)}
+.fg label.ck input{width:auto;flex:none}
