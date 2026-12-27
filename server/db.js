@@ -96,6 +96,23 @@ CREATE TABLE IF NOT EXISTS audit(
 );
 `);
 
+// Columns added after the first release (safe to run on every start)
+const addCols = (table, cols) => {
+  const have = new Set(raw.prepare(`PRAGMA table_info(${table})`).all().map((c) => c.name));
+  for (const [name, type] of cols) if (!have.has(name)) raw.exec(`ALTER TABLE ${table} ADD COLUMN ${name} ${type}`);
+};
+const EN = (...names) => names.map((n) => [n + '_en', 'TEXT']); // English version; empty = the Hindi text is shown
+addCols('press', EN('title', 'summary', 'body'));
+addCols('events', EN('title', 'description', 'venue'));
+addCols('albums', EN('title', 'description'));
+addCols('media', EN('caption'));
+addCols('units', EN('district', 'head_name', 'head_title', 'address'));
+addCols('notices', EN('text'));
+addCols('pages', EN('title', 'body'));
+addCols('leaders', EN('bio'));
+addCols('documents', EN('description'));
+addCols('members', [['show_public', 'INTEGER NOT NULL DEFAULT 0']]); // member agreed to appear in the site search
+
 const DEFAULT_SETTINGS = {
   site_name: 'भारतीय मुस्लिम मंच',
   site_name_en: 'Bharatiya Muslim Manch',

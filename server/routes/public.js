@@ -26,6 +26,10 @@ r.get('/lang/:l', (req, res) => {
 r.get('/', (req, res) => html(res, V.home(V.ctxOf(req))));
 r.get('/about', (req, res) => html(res, V.aboutPage(V.ctxOf(req))));
 r.get('/leaders', (req, res) => html(res, V.leadersPage(V.ctxOf(req))));
+r.get('/leaders/:id', (req, res, next) => {
+  const l = /^\d{1,9}$/.test(req.params.id) && db.prepare('SELECT * FROM leaders WHERE id=? AND active=1').get(+req.params.id);
+  l ? html(res, V.leaderPage(V.ctxOf(req), l)) : next();
+});
 r.get('/p/:slug', (req, res, next) => {
   const pg = db.prepare('SELECT * FROM pages WHERE slug=?').get(req.params.slug);
   if (!pg) return next();
@@ -79,7 +83,7 @@ r.get('/documents', (req, res) => {
   const q = (typeof req.query.q === 'string' ? req.query.q : '').trim().slice(0, 80);
   const where = [`status='published'`], args = [];
   if (cat) { where.push('category=?'); args.push(cat); }
-  if (q) { const s = '%' + q.replace(/[\\%_]/g, '\\$&') + '%'; where.push(`(title LIKE ? ESCAPE '\\' OR title_en LIKE ? ESCAPE '\\' OR description LIKE ? ESCAPE '\\')`); args.push(s, s, s); }
+  if (q) { const s = '%' + q.replace(/[\\%_]/g, '\\$&') + '%'; where.push(`(title LIKE ? ESCAPE '\\' OR title_en LIKE ? ESCAPE '\\' OR description LIKE ? ESCAPE '\\' OR description_en LIKE ? ESCAPE '\\')`); args.push(s, s, s, s); }
   const W = where.join(' AND ');
   const total = db.prepare(`SELECT COUNT(*) n FROM documents WHERE ${W}`).get(...args).n;
   const pages = Math.max(1, Math.ceil(total / per)), page = Math.min(pages, Math.max(1, parseInt(req.query.page) || 1));
@@ -134,7 +138,7 @@ r.post('/api/join', lim(8), upload.single('photo'), wrap(async (req, res) => {
   if (b.dob && !/^\d{4}-\d{2}-\d{2}$/.test(b.dob)) return bad(res, 'जन्म तिथि सही नहीं है।');
   if (b.pincode && !/^\d{6}$/.test(b.pincode)) return bad(res, 'पिन कोड 6 अंकों का होना चाहिए।');
   const dup = db.prepare(`SELECT id,status FROM members WHERE mobile=? AND status IN ('pending','active') LIMIT 1`).get(mobile);
-  if (dup) return bad(res, dup.status === 'active' ? 'इस मोबाइल नंबर से सदस्यता पहले से सक्रिय है। कार्ड पाने के लिए "कार्ड पाएँ" पेज देखें।' : 'इस मोबाइल नंबर से आवेदन पहले ही प्राप्त हो चुका है।');
+  if (dup) return bad(res, dup.status === 'active' ? 'इस मोबाइल नंबर से सदस्यता पहले से सक्रिय है। "कार्ड पाएँ" पेज पर यही नंबर डालकर अपना कार्ड देखें।' : 'इस मोबाइल नंबर से आवेदन पहले ही प्राप्त हो चुका है।');
   let photo = null;
   if (req.file) {
     try { photo = await U.saveImage(req.file.buffer, { width: 480, height: 600, fit: 'cover', prefix: 'member' }); }
@@ -143,7 +147,7 @@ r.post('/api/join', lim(8), upload.single('photo'), wrap(async (req, res) => {
   const id = S.createMember({
     name: clean(b.name, 80), father_name: clean(b.father_name, 80), dob: b.dob, gender: ['M', 'F', 'O'].includes(b.gender) ? b.gender : null, mobile,
     email: clean(b.email, 100), state_code: st.code, district: clean(b.district, 60), city: clean(b.city, 60), address: clean(b.address, 300),
-    pincode: b.pincode, occupation: clean(b.occupation, 60), qualification: clean(b.qualification, 60), referral: clean(b.referral, 80), photo,
+    pincode: b.pincode, occupation: clean(b.occupation, 60), qualification: clean(b.qualification, 60), referral: clean(b.referral, 80), photo, show_public: b.show_public === '1',
   });
   const fee = (parseInt(settings().membership_fee) || 0) * 100;
   if (fee > 0) {
@@ -164,12 +168,16 @@ r.get('/join/done', (req, res, next) => {
 
 // --------------------------------------------------------- member card
 r.get('/card', (req, res) => html(res, V.cardLookupPage(V.ctxOf(req))));
-r.post('/api/card', lim(20), express.urlencoded({ extended: false, limit: '5kb' }), (req, res) => {
-  const no = clean(req.body.member_no, 30).toUpperCase(), mobile = U.normMobile(req.body.mobile);
-  const m = db.prepare('SELECT * FROM members WHERE member_no=? AND mobile=?').get(no, mobile);
-  if (!m) return bad(res, 'सदस्यता संख्या और मोबाइल नंबर मेल नहीं खाते।');
-  if (m.status !== 'active') return bad(res, 'आपकी सदस्यता अभी सक्रिय नहीं है। कृपया स्वीकृति की प्रतीक्षा करें।');
-  res.json({ ok: true, redirect: `/card/${encodeURIComponent(no)}?k=${U.hmac('card' + no)}` });
+// The mobile number alone opens a card (the Manch's choice), so the limits are tight: nobody should be able to try numbers in bulk.
+r.post('/api/card', lim(10, 15), lim(40, 24 * 60), express.urlencoded({ extended: false, limit: '5kb' }), (req, res) => {
+  const mobile = U.normMobile(req.body && req.body.mobile);
+  if (!U.validMobile(mobile)) return bad(res, 'कृपया सही 10 अंकों का मोबाइल नंबर लिखें।');
+  const rows = db.prepare('SELECT member_no,status FROM members WHERE mobile=? ORDER BY id DESC').all(mobile);
+  const on = rows.filter((m) => m.status === 'active' && m.member_no);
+  if (on.length > 1) return bad(res, 'इस नंबर पर एक से ज़्यादा सदस्यताएँ हैं। कृपया मंच कार्यालय से संपर्क करें।');
+  if (on.length) return res.json({ ok: true, redirect: `/card/${encodeURIComponent(on[0].member_no)}?k=${U.hmac('card' + on[0].member_no)}` });
+  if (rows.some((m) => m.status === 'pending')) return bad(res, 'आपका आवेदन मिल गया है, स्वीकृति अभी बाकी है। स्वीकृति के बाद यहीं से कार्ड मिलेगा।');
+  bad(res, 'इस मोबाइल नंबर से कोई सक्रिय सदस्यता नहीं मिली। फॉर्म में दिया गया नंबर ही लिखें।');
 });
 r.get('/card/:no', wrap(async (req, res, next) => {
   const no = req.params.no.toUpperCase();
@@ -179,7 +187,7 @@ r.get('/card/:no', wrap(async (req, res, next) => {
   const qr = await QRCode.toString(`${cfg.SITE_URL}/verify/${encodeURIComponent(no)}`, { type: 'svg', margin: 0, errorCorrectionLevel: 'M' });
   html(res, V.cardPage(V.ctxOf(req), m, qr));
 }));
-r.get('/verify/:no', (req, res) => {
+r.get('/verify/:no', lim(60, 15), (req, res) => {
   const m = db.prepare('SELECT * FROM members WHERE member_no=?').get(req.params.no.toUpperCase());
   html(res, V.verifyPage(V.ctxOf(req), m));
 });
@@ -271,6 +279,7 @@ r.get('/receipt/:id', orderGuard, (req, res, next) => {
 r.get('/sitemap.xml', (req, res) => {
   const urls = ['/', '/about', '/leaders', '/press', '/gallery', '/documents', '/events', '/units', '/join', '/donate', '/contact', '/card'];
   db.prepare(`SELECT id,published_at FROM press WHERE status='published'`).all().forEach((p) => urls.push('/press/' + p.id));
+  db.prepare('SELECT id FROM leaders WHERE active=1').all().forEach((l) => urls.push('/leaders/' + l.id));
   db.prepare(`SELECT id FROM albums WHERE active=1`).all().forEach((a) => urls.push('/gallery/' + a.id));
   db.prepare(`SELECT id FROM documents WHERE status='published'`).all().forEach((d) => urls.push('/documents/' + d.id));
   res.type('xml').send(`<?xml version="1.0" encoding="UTF-8"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">${urls.map((u) => `<url><loc>${cfg.SITE_URL}${u}</loc></url>`).join('')}</urlset>`);

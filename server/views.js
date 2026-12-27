@@ -12,6 +12,15 @@ function ctxOf(req) {
   const L = (hi, en) => (lang === 'en' && en ? en : hi);
   return { lang, L, s, req, path: req.path, nonce: req.res.locals.nonce };
 }
+// A row in the visitor's language: on the English site every filled `x_en` replaces `x`; empty ones keep the Hindi text
+function loc(c, row) {
+  if (!row || c.lang !== 'en') return row;
+  const o = { ...row };
+  for (const k of Object.keys(row)) if (k.endsWith('_en') && String(row[k] || '').trim()) o[k.slice(0, -3)] = row[k];
+  if (row.body_en && 'summary_en' in row && !row.summary_en) o.summary = ''; // use the start of the English text, not a Hindi summary
+  if ('state_code' in row) { const st = U.stateByCode(row.state_code); if (st) o.state = st.en; }
+  return o;
+}
 const stName = (c, st) => (c.lang === 'en' ? st.en : st.hi);
 const money = (paise) => U.inr(paise);
 const nl2br = (t) => esc(t).replace(/\n/g, '<br>');
@@ -37,7 +46,7 @@ function layout(c, { title, desc, body, active = '', home = false, og, noindex =
   const siteName = L(s.site_name, s.site_name_en);
   const fullTitle = title ? `${title} | ${siteName}` : `${siteName} | ${L(s.tagline, s.tagline_en)}`;
   const description = desc || L(s.hero_sub, s.hero_sub_en);
-  const notices = db.prepare('SELECT text,link FROM notices WHERE active=1 ORDER BY sort,id DESC LIMIT 12').all();
+  const notices = db.prepare('SELECT text,text_en,link FROM notices WHERE active=1 ORDER BY sort,id DESC LIMIT 12').all().map((n) => loc(c, n));
   const ticker = (notices.length ? notices : [{ text: L('भारतीय मुस्लिम मंच की आधिकारिक वेबसाइट पर आपका स्वागत है — सदस्य बनें, संविधान और भाईचारे की आवाज़ बनें।', 'Welcome to the official website of Bharatiya Muslim Manch — become a member, be a voice for the Constitution and brotherhood.') }])
     .map((n) => (n.link ? `<a href="${esc(n.link)}">${esc(n.text)}</a>` : `<span>${esc(n.text)}</span>`)).join('<i>✦</i>');
   const nav = [
@@ -127,7 +136,7 @@ function introStage(c) {
   <button type="button" class="intro-skip">${L('आगे बढ़ें', 'Skip')} <span aria-hidden="true">→</span></button><div class="intro-flash" aria-hidden="true"></div></div>`;
 }
 
-const QUICK = [['/join', 'सदस्य बनें', 'Join'], ['/leaders', 'नेतृत्व', 'Leadership'], ['/press', 'प्रेस विज्ञप्ति', 'Press'], ['/documents', 'दस्तावेज़', 'Documents'], ['/events', 'कार्यक्रम', 'Events'], ['/card', 'सदस्यता कार्ड', 'Member card'], ['/contact', 'संपर्क', 'Contact']];
+const QUICK = [['/join', 'सदस्य बनें', 'Join'], ['/leaders', 'नेतृत्व', 'Leadership'], ['/press', 'प्रेस विज्ञप्ति', 'Press'], ['/documents', 'दस्तावेज़', 'Documents'], ['/events', 'कार्यक्रम', 'Events'], ['/card', 'अपना सदस्यता कार्ड', 'My member card'], ['/contact', 'संपर्क', 'Contact']];
 const quickLinks = (c) => `<div class="sr-quick">${QUICK.map(([h, hi, en]) => `<a href="${h}">${c.L(hi, en)}</a>`).join('')}</div>`;
 function searchBox(c) {
   const { L } = c;
@@ -154,6 +163,8 @@ function searchPage(c, { q, total, counts, items, type, page, pages }) {
   return layout(c, { title: q ? `${q} — ${L('खोज', 'Search')}` : L('खोज', 'Search'), body, noindex: true });
 }
 
+// optional and never pre-ticked: without it a member does not appear in the site search
+const publicCheck = (c) => `<label class="check"><input type="checkbox" name="show_public" value="1"> <span>${c.L('(वैकल्पिक) वेबसाइट की खोज में मेरा नाम, फ़ोटो, पद और ज़िला दिखाएँ। मोबाइल और पता कभी नहीं दिखेगा।', '(Optional) Show my name, photo, designation and district in the website search. My mobile and address will never be shown.')}</span></label>`;
 const NO_POPUP = /^\/(join|donate|pay|card|verify|receipt)/;
 function joinPopup(c) {
   if (NO_POPUP.test(c.req.path)) return '';
@@ -177,11 +188,12 @@ function joinPopup(c) {
         </div>
         <input type="text" name="website" class="hp-field" tabindex="-1" autocomplete="off" aria-hidden="true">
         <label class="check"><input type="checkbox" name="consent" value="1" required> <span>${L('मैं भारत का नागरिक हूँ, मंच के उद्देश्यों से सहमत हूँ और मेरी जानकारी सही है।', 'I am a citizen of India, I agree with the aims of the Manch and my details are correct.')}</span></label>
+        ${publicCheck(c)}
         <div class="form-err" role="alert"></div>
         <div class="jm-actions"><button class="btn btn-gold btn-lg" type="submit">${L('सदस्य बनें', 'Join now')} →</button><button class="btn btn-ghost" type="button" data-jm-close>${L('अभी नहीं — वेबसाइट देखें', 'Not now — explore the site')}</button></div>
         <p class="tiny muted"><a href="/join">${L('पूरा सदस्यता फॉर्म (पता, शिक्षा आदि)', 'Full membership form')}</a> • <a href="/p/privacy">${L('गोपनीयता', 'Privacy')}</a></p>
       </form>
-      <div class="jm-done" hidden><p class="big-ok">✓</p><h3>${L('धन्यवाद! आपका आवेदन मिल गया', 'Thank you! Application received')}</h3><p class="muted">${L('स्वीकृति के बाद आप "कार्ड पाएँ" पेज से अपना सदस्यता कार्ड डाउनलोड कर सकेंगे।', 'After approval you can download your card from the "Get card" page.')}</p><button class="btn btn-gold" type="button" data-jm-close>${L('वेबसाइट देखें', 'Explore the site')}</button></div>
+      <div class="jm-done" hidden><p class="big-ok">✓</p><h3>${L('धन्यवाद! आपका आवेदन मिल गया', 'Thank you! Application received')}</h3><p class="muted">${L('स्वीकृति के बाद "कार्ड पाएँ" पेज पर अपना मोबाइल नंबर डालकर सदस्यता कार्ड और सदस्यता संख्या पा सकेंगे।', 'After approval, enter your mobile number on the "Get card" page to get your card and membership number.')}</p><button class="btn btn-gold" type="button" data-jm-close>${L('वेबसाइट देखें', 'Explore the site')}</button></div>
     </div>
   </div></div>`;
 }
@@ -190,21 +202,24 @@ function joinPopup(c) {
 const head = (c, kicker, title, sub) => `<section class="page-hero"><div class="wrap">${kicker ? `<span class="kicker">${kicker}</span>` : ''}<h1 class="split">${splitWords(title)}</h1>${sub ? `<p class="lead">${esc(sub)}</p>` : ''}</div></section>`;
 const empty = (msg) => `<div class="empty"><img src="/img/logo.webp" alt="" width="64" height="64"><p>${esc(msg)}</p></div>`;
 
-function leaderCard(c, l, big = false) {
+function leaderCard(c, l, big = false, link = true) {
+  l = loc(c, l);
   const name = c.L(l.name, l.name_en || l.name), title = c.L(l.title, l.title_en || l.title);
   return `<article class="leader tilt ${big ? 'big' : ''} reveal">
     <div class="leader-ph">${l.photo ? `<img src="${esc(l.photo)}" alt="${esc(name)}" loading="lazy">` : `<span>${initials(name)}</span>`}<i class="ring"></i></div>
-    <div class="leader-tx"><h3>${esc(name)}</h3><p class="role">${esc(title || '')}</p>
+    <div class="leader-tx"><h3>${link ? `<a href="/leaders/${l.id}">${esc(name)}</a>` : esc(name)}</h3><p class="role">${esc(title || '')}</p>
     ${big && l.bio ? `<p class="bio">${esc(l.bio)}</p>` : ''}
     <div class="socs sm">${social({ facebook: l.facebook, x: l.x, youtube: l.youtube })}</div></div></article>`;
 }
 
 function pressCard(c, p) {
+  p = loc(c, p);
   return `<a class="card press-card tilt reveal" href="/press/${p.id}">
     <div class="thumb">${p.cover ? `<img src="${esc(U.thumbOf(p.cover))}" alt="" loading="lazy">` : `<div class="ph"><img src="/img/logo.webp" alt=""></div>`}</div>
     <div class="card-b"><time>${fmtDate(p.published_at, c.lang)}</time><h3>${esc(p.title)}</h3><p>${esc(p.summary || U.plain(p.body, 140))}</p><span class="more">${c.L('पूरा पढ़ें', 'Read more')} →</span></div></a>`;
 }
 function eventCard(c, e) {
+  e = loc(c, e);
   const d = e.event_date ? new Date(e.event_date + 'T00:00:00') : null;
   const mon = d ? d.toLocaleDateString(c.lang === 'hi' ? 'hi-IN' : 'en-IN', { month: 'short' }) : '';
   return `<article class="card event-card tilt reveal"><div class="date"><b>${d ? d.getDate() : '—'}</b><span>${mon}</span><small>${d ? d.getFullYear() : ''}</small></div>
@@ -300,7 +315,7 @@ ${videos.length ? `<section class="sec"><div class="wrap"><div class="sec-h reve
   <div class="grid3">${videos.map((v) => videoCard(c, v)).join('')}</div></div></section>` : ''}
 
 ${photos.length ? `<section class="sec sec-alt"><div class="wrap"><div class="sec-h reveal row"><div><span class="kicker">${L('गैलरी', 'Gallery')}</span><h2>${L('तस्वीरों में मंच', 'The Manch in pictures')}</h2></div><a class="btn btn-ghost" href="/gallery">${L('पूरी गैलरी', 'Full gallery')} →</a></div>
-  <div class="masonry">${photos.map((p) => photoTile(p)).join('')}</div></div></section>` : ''}
+  <div class="masonry">${photos.map((p) => photoTile(c, p)).join('')}</div></div></section>` : ''}
 
 <section class="cta-band"><div class="wrap cta-grid">
   <div class="cta-card tilt reveal"><span class="kicker">${L('सदस्यता', 'Membership')}</span><h2>${L('मंच से जुड़ें, आवाज़ बनें', 'Join the Manch, be a voice')}</h2>
@@ -313,10 +328,12 @@ ${photos.length ? `<section class="sec sec-alt"><div class="wrap"><div class="se
   return layout(c, { body, home: true, active: 'home' });
 }
 
-function photoTile(p) {
+function photoTile(c, p) {
+  p = loc(c, p);
   return `<a class="tile reveal" href="${esc(p.file)}" data-lightbox data-cap="${esc(p.caption || '')}"><img src="${esc(U.thumbOf(p.file))}" alt="${esc(p.caption || '')}" loading="lazy"><span>${esc(p.caption || '')}</span></a>`;
 }
 function videoCard(c, v) {
+  v = loc(c, v);
   return `<a class="card video-card tilt reveal" href="https://www.youtube.com/watch?v=${esc(v.youtube_id)}" data-video="${esc(v.youtube_id)}" target="_blank" rel="noopener">
     <div class="thumb"><img src="https://i.ytimg.com/vi/${esc(v.youtube_id)}/hqdefault.jpg" alt="" loading="lazy"><i class="play">▶</i></div>
     <div class="card-b"><h3>${esc(v.caption || 'Video')}</h3></div></a>`;
@@ -324,12 +341,13 @@ function videoCard(c, v) {
 
 // ----------------------------------------------------------------- simple pages
 function aboutPage(c) {
-  const pg = db.prepare(`SELECT * FROM pages WHERE slug='about'`).get();
+  const pg = db.prepare(`SELECT * FROM pages WHERE slug='about'`).get(), t = loc(c, pg);
   const body = `${head(c, c.L('मंच परिचय', 'About us'), c.L('भारतीय मुस्लिम मंच', 'Bharatiya Muslim Manch'), c.L(c.s.tagline, c.s.tagline_en))}
-  <section class="sec"><div class="wrap narrow"><article class="paper prose reveal">${pg ? pg.body : ''}</article></div></section>`;
+  <section class="sec"><div class="wrap narrow"><article class="paper prose reveal">${pg ? t.body : ''}</article></div></section>`;
   return layout(c, { title: c.L('मंच परिचय', 'About us'), body, active: 'about' });
 }
 function cmsPage(c, pg) {
+  pg = loc(c, pg);
   const body = `${head(c, '', pg.title)}<section class="sec"><div class="wrap narrow"><article class="paper prose reveal">${pg.body}</article></div></section>`;
   return layout(c, { title: pg.title, body });
 }
@@ -344,6 +362,16 @@ function leadersPage(c) {
   return layout(c, { title: c.L('नेतृत्व', 'Leadership'), body, active: 'leaders' });
 }
 
+/** One leader's own card; site search opens this. */
+function leaderPage(c, l) {
+  const name = c.L(l.name, l.name_en || l.name), title = c.L(l.title, l.title_en || l.title), page = `${cfg.SITE_URL}/leaders/${l.id}`;
+  const body = `${head(c, c.L('नेतृत्व', 'Leadership'), name, title)}
+  <section class="sec doc-sec"><div class="wrap narrow"><div class="leader-one">${leaderCard(c, l, true, false)}</div>
+  <div class="share"><span>${c.L('साझा करें', 'Share')}:</span><a href="https://wa.me/?text=${encodeURIComponent(name + ' ' + page)}" target="_blank" rel="noopener">WhatsApp</a><a href="https://www.facebook.com/sharer/sharer.php?u=${encodeURIComponent(page)}" target="_blank" rel="noopener">Facebook</a><button type="button" data-copy="${esc(page)}">${c.L('लिंक कॉपी', 'Copy link')}</button></div>
+  <p class="center"><a class="btn btn-ghost" href="/leaders">← ${c.L('पूरा नेतृत्व देखें', 'View all leaders')}</a></p></div></section>`;
+  return layout(c, { title: name, desc: loc(c, l).bio || title || undefined, body, active: 'leaders', og: l.photo || undefined });
+}
+
 function pressList(c, page, total, rows) {
   const per = 9, pages = Math.max(1, Math.ceil(total / per));
   const body = `${head(c, c.L('मीडिया', 'Media'), c.L('प्रेस विज्ञप्ति', 'Press releases'))}
@@ -352,6 +380,7 @@ function pressList(c, page, total, rows) {
   return layout(c, { title: c.L('प्रेस विज्ञप्ति', 'Press releases'), body, active: 'press' });
 }
 function pressArticle(c, p, more) {
+  p = loc(c, p);
   const url = encodeURIComponent(cfg.SITE_URL + '/press/' + p.id);
   const body = `<section class="page-hero art-hero"><div class="wrap narrow"><span class="kicker">${c.L('प्रेस विज्ञप्ति', 'Press release')} • ${fmtDate(p.published_at, c.lang)}</span><h1>${esc(p.title)}</h1></div></section>
   <section class="sec"><div class="wrap narrow"><article class="paper prose">${p.cover ? `<img class="cover" src="${esc(p.cover)}" alt="">` : ''}${p.body || ''}
@@ -368,21 +397,23 @@ function galleryPage(c, tab, albums, photos, videos) {
   <div class="tabs"><a class="${tab !== 'video' ? 'on' : ''}" href="/gallery">📸 ${c.L('फ़ोटो', 'Photos')}</a><a class="${tab === 'video' ? 'on' : ''}" href="/gallery?tab=video">🎬 ${c.L('वीडियो', 'Videos')}</a></div>
   ${tab === 'video'
     ? (videos.length ? `<div class="grid3">${videos.map((v) => videoCard(c, v)).join('')}</div>` : empty(c.L('अभी कोई वीडियो नहीं है।', 'No videos yet.')))
-    : `${albums.length ? `<div class="grid3">${albums.map((a) => `<a class="card album tilt reveal" href="/gallery/${a.id}"><div class="thumb">${a.cover ? `<img src="${esc(U.thumbOf(a.cover))}" alt="" loading="lazy">` : '<div class="ph"><img src="/img/logo.webp" alt=""></div>'}<em>${a.n} ${c.L('फ़ोटो', 'photos')}</em></div><div class="card-b"><h3>${esc(a.title)}</h3><time>${fmtDate(a.event_date, c.lang)}</time></div></a>`).join('')}</div>` : ''}
-       ${photos.length ? `<div class="sec-h"><h2>${c.L('हाल की तस्वीरें', 'Recent photos')}</h2></div><div class="masonry">${photos.map(photoTile).join('')}</div>` : ''}
+    : `${albums.length ? `<div class="grid3">${albums.map((a) => loc(c, a)).map((a) => `<a class="card album tilt reveal" href="/gallery/${a.id}"><div class="thumb">${a.cover ? `<img src="${esc(U.thumbOf(a.cover))}" alt="" loading="lazy">` : '<div class="ph"><img src="/img/logo.webp" alt=""></div>'}<em>${a.n} ${c.L('फ़ोटो', 'photos')}</em></div><div class="card-b"><h3>${esc(a.title)}</h3><time>${fmtDate(a.event_date, c.lang)}</time></div></a>`).join('')}</div>` : ''}
+       ${photos.length ? `<div class="sec-h"><h2>${c.L('हाल की तस्वीरें', 'Recent photos')}</h2></div><div class="masonry">${photos.map((p) => photoTile(c, p)).join('')}</div>` : ''}
        ${!albums.length && !photos.length ? empty(c.L('अभी कोई फ़ोटो नहीं है।', 'No photos yet.')) : ''}`}
   </div></section>`;
   return layout(c, { title: c.L('गैलरी', 'Gallery'), body, active: 'gallery' });
 }
 function albumPage(c, a, photos) {
+  a = loc(c, a);
   const body = `${head(c, c.L('गैलरी', 'Gallery') + (a.event_date ? ' • ' + fmtDate(a.event_date, c.lang) : ''), a.title, a.description)}
-  <section class="sec"><div class="wrap">${photos.length ? `<div class="masonry">${photos.map(photoTile).join('')}</div>` : empty(c.L('इस एल्बम में अभी फ़ोटो नहीं है।', 'No photos in this album yet.'))}
+  <section class="sec"><div class="wrap">${photos.length ? `<div class="masonry">${photos.map((p) => photoTile(c, p)).join('')}</div>` : empty(c.L('इस एल्बम में अभी फ़ोटो नहीं है।', 'No photos in this album yet.'))}
   <p class="center"><a class="btn btn-ghost" href="/gallery">← ${c.L('सभी एल्बम', 'All albums')}</a></p></div></section>`;
   return layout(c, { title: a.title, body, active: 'gallery', og: a.cover || undefined });
 }
 const docTitle = (c, d) => c.L(d.title, d.title_en || d.title);
 const docCat = (c, k) => { const x = D.category(k) || D.category('other'); return c.L(x.hi, x.en); };
 function docCard(c, d) {
+  d = loc(c, d);
   const t = docTitle(c, d);
   return `<article class="card doc-card reveal"><div class="doc-top"><span class="doc-ic" aria-hidden="true">PDF</span><div><span class="doc-cat">${esc(docCat(c, d.category))}${d.pinned ? ` • 📌 ${c.L('महत्वपूर्ण', 'Important')}` : ''}</span><h3><a href="/documents/${d.id}">${esc(t)}</a></h3></div></div>
     ${d.description ? `<p>${esc(U.plain(d.description, 150))}</p>` : ''}
@@ -401,6 +432,7 @@ function documentsPage(c, { rows, page, pages, cat, q, cats }) {
   return layout(c, { title: c.L('दस्तावेज़', 'Documents'), body, active: 'documents' });
 }
 function documentPage(c, d) {
+  d = loc(c, d);
   const t = docTitle(c, d), page = `${cfg.SITE_URL}/documents/${d.id}`, view = `/documents/${d.id}/view`;
   const body = `<section class="page-hero art-hero"><div class="wrap"><span class="kicker">${esc(docCat(c, d.category))} • ${fmtDate(d.published_at, c.lang)}</span><h1>${esc(t)}</h1>${d.description ? `<p class="lead">${nl2br(d.description)}</p>` : ''}
   <div class="doc-act"><a class="btn btn-gold btn-lg" href="/documents/${d.id}/download">⬇ ${c.L('PDF डाउनलोड करें', 'Download PDF')} (${D.fmtSize(d.size)})</a><a class="btn btn-ghost btn-lg" href="${view}" target="_blank" rel="noopener">${c.L('नए टैब में खोलें', 'Open in new tab')} ↗</a></div></div></section>
@@ -422,6 +454,7 @@ function eventsPage(c, rows) {
 }
 function unitsPage(c, rows) {
   const by = {};
+  rows = rows.map((r) => loc(c, r));
   rows.forEach((r) => (by[r.state_code || r.state] ||= { state: r.state, code: r.state_code, items: [] }).items.push(r));
   const groups = Object.values(by).sort((a, b) => a.state.localeCompare(b.state, 'hi'));
   const body = `${head(c, c.L('संगठन', 'Organisation'), c.L('राज्य एवं ज़िला इकाइयाँ', 'State & district units'), c.L('अपने राज्य की इकाई से संपर्क करें।', 'Contact the unit in your state.'))}
@@ -463,9 +496,10 @@ function joinPage(c) {
     </div>
     <input type="text" name="website" class="hp-field" tabindex="-1" autocomplete="off" aria-hidden="true">
     <label class="check"><input type="checkbox" name="consent" value="1" required> <span>${L('मैं भारत का नागरिक हूँ, मंच के उद्देश्यों से सहमत हूँ और मेरी दी गई जानकारी सही है। मैं अपनी जानकारी के सदस्यता कार्य हेतु उपयोग की अनुमति देता/देती हूँ।', 'I am a citizen of India, I agree with the aims of the Manch and the information I gave is correct. I allow my details to be used for membership purposes.')}</span></label>
+    ${publicCheck(c)}
     <div class="form-err" role="alert"></div>
     <button class="btn btn-gold btn-lg" type="submit">${fee ? L('जमा करें और भुगतान करें', 'Submit & pay') : L('सदस्यता के लिए आवेदन करें', 'Apply for membership')} →</button>
-    <p class="tiny muted">${L('आपकी निजी जानकारी गोपनीय रखी जाएगी।', 'Your personal details are kept confidential.')} <a href="/p/privacy">${L('गोपनीयता नीति', 'Privacy policy')}</a></p>
+    <p class="tiny muted">${L('आपका मोबाइल, ईमेल और पता वेबसाइट पर नहीं दिखाया जाएगा। सदस्यता कार्ड आपके मोबाइल नंबर से खुलता है।', 'Your mobile, email and address are never shown on the website. Your membership card opens with your mobile number.')} <a href="/p/privacy">${L('गोपनीयता नीति', 'Privacy policy')}</a></p>
   </form>
   <aside class="side"><div class="glass"><h3>${L('सदस्यता के लाभ', 'Why join')}</h3><ul class="ticks"><li>${L('डिजिटल सदस्यता कार्ड (QR सत्यापन सहित)', 'Digital membership card with QR verification')}</li><li>${L('राज्य/ज़िला इकाई से जुड़ाव', 'Connect with your state/district unit')}</li><li>${L('मंच के कार्यक्रमों की जानकारी', 'Updates about Manch programmes')}</li><li>${L('संविधानिक अधिकारों पर जागरूकता', 'Awareness on constitutional rights')}</li></ul></div>
   <div class="glass"><h3>${L('पहले से सदस्य हैं?', 'Already a member?')}</h3><p class="muted">${L('अपना सदस्यता कार्ड डाउनलोड करें।', 'Download your membership card.')}</p><a class="btn btn-ghost" href="/card">${L('कार्ड पाएँ', 'Get card')} →</a></div></aside>
@@ -476,7 +510,7 @@ function joinPage(c) {
 function joinDone(c, m) {
   const body = `${head(c, '', c.L('धन्यवाद! आपका आवेदन प्राप्त हो गया', 'Thank you! Your application is received'))}
   <section class="sec"><div class="wrap narrow"><div class="paper center"><p class="big-ok">✓</p><p>${c.L('आवेदक', 'Applicant')}: <b>${esc(m.name)}</b></p>
-  <p>${c.L('आपके आवेदन की समीक्षा के बाद सदस्यता स्वीकृत की जाएगी। स्वीकृति के बाद आप अपना सदस्यता कार्ड', 'Your application will be reviewed. After approval you can download your card')} <a href="/card">${c.L('यहाँ से', 'here')}</a> ${c.L('डाउनलोड कर सकेंगे।', 'using your membership number and mobile.')}</p>
+  <p>${c.L('आपके आवेदन की समीक्षा के बाद सदस्यता स्वीकृत की जाएगी। स्वीकृति के बाद आप अपना सदस्यता कार्ड', 'Your application will be reviewed. After approval you can download your card')} <a href="/card">${c.L('यहाँ से', 'here')}</a> ${c.L('अपना मोबाइल नंबर डालकर डाउनलोड कर सकेंगे। सदस्यता संख्या भी वहीं मिलेगी।', 'using your mobile number.')}</p>
   <p><a class="btn btn-gold" href="/">${c.L('होम पर जाएँ', 'Back home')}</a></p></div></div></section>`;
   return layout(c, { title: c.L('आवेदन प्राप्त', 'Application received'), body, noindex: true });
 }
@@ -578,8 +612,8 @@ function cardLookupPage(c, err) {
   const { L } = c;
   const body = `${head(c, L('सदस्यता कार्ड', 'Membership card'), L('अपना सदस्यता कार्ड पाएँ', 'Get your membership card'))}
   <section class="sec"><div class="wrap narrow"><form class="form glass" data-ajax action="/api/card" method="post" novalidate>
-  ${field(L('सदस्यता संख्या', 'Membership number'), '<input name="member_no" required placeholder="BMM-UP-26-000001" style="text-transform:uppercase">', { req: 1 })}
-  ${field(L('पंजीकृत मोबाइल नंबर', 'Registered mobile'), '<input name="mobile" required inputmode="numeric" maxlength="10">', { req: 1 })}
+  <p class="muted">${L('सदस्यता फॉर्म में दिया गया मोबाइल नंबर लिखें। आपका कार्ड और सदस्यता संख्या दिख जाएगी।', 'Enter the mobile number you gave in the membership form to see your card and membership number.')}</p>
+  ${field(L('पंजीकृत मोबाइल नंबर', 'Registered mobile'), '<input name="mobile" required inputmode="numeric" maxlength="10" pattern="[6-9][0-9]{9}" autocomplete="tel-national">', { req: 1 })}
   <div class="form-err" role="alert"></div><button class="btn btn-gold btn-lg" type="submit">${L('कार्ड दिखाएँ', 'Show card')} →</button></form></div></section>`;
   return layout(c, { title: L('सदस्यता कार्ड', 'Membership card'), body, noindex: true });
 }
@@ -633,7 +667,7 @@ function notFound(c) {
 }
 
 module.exports = {
-  ctxOf, layout, searchPage, home, aboutPage, cmsPage, leadersPage, pressList, pressArticle, galleryPage, albumPage, documentsPage, documentPage, eventsPage, unitsPage,
+  ctxOf, layout, searchPage, home, aboutPage, cmsPage, leadersPage, leaderPage, pressList, pressArticle, galleryPage, albumPage, documentsPage, documentPage, eventsPage, unitsPage,
   joinPage, joinDone, donatePage, payStatusPage, upiPage, mockPage, utrDone, receiptPage, cardLookupPage, cardPage, verifyPage,
   contactPage, notFound, idCardHtml,
 };

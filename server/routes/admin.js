@@ -107,28 +107,30 @@ r.post('/upload', can('any'), upload.single('file'), wrap(async (req, res) => {
 
 // ------------------------------------------------------- generic resources
 const money = (v) => Math.round(Number(v || 0) * 100);
+// English copy of a formatted text; an editor left empty ("<br>") counts as empty, so the site falls back to Hindi
+const htmlEn = (d) => { if ('body_en' in d) { const h = U.cleanHtml(d.body_en); d.body_en = U.plain(h) || /<img/i.test(h) ? h : ''; } };
 const RES = {
   press: {
-    group: 'content', cols: ['title', 'summary', 'body', 'cover', 'attachment', 'status', 'published_at'], search: ['title', 'summary'], order: 'COALESCE(published_at,created_at) DESC,id DESC',
+    group: 'content', cols: ['title', 'title_en', 'summary', 'summary_en', 'body', 'body_en', 'cover', 'attachment', 'status', 'published_at'], search: ['title', 'title_en', 'summary'], order: 'COALESCE(published_at,created_at) DESC,id DESC',
     pre: (d, req, old) => {
-      d.body = U.cleanHtml(d.body);
+      d.body = U.cleanHtml(d.body); htmlEn(d);
       if (d.status === 'published' && !d.published_at && !(old && old.published_at)) d.published_at = U.nowSql();
       if (d.published_at && /^\d{4}-\d{2}-\d{2}$/.test(d.published_at)) d.published_at += ' 06:30:00';
       if (!old) d.created_by = req.user.username;
     }, extra: ['created_by'],
   },
-  leaders: { group: 'content', cols: ['name', 'name_en', 'title', 'title_en', 'bio', 'photo', 'grp', 'sort', 'facebook', 'x', 'youtube', 'phone', 'active'], search: ['name', 'title'], order: `CASE grp WHEN 'patron' THEN 0 WHEN 'convenor' THEN 1 WHEN 'national' THEN 2 ELSE 3 END, sort, id` },
-  albums: { group: 'content', cols: ['title', 'description', 'cover', 'sort', 'event_date', 'active'], search: ['title'], order: 'event_date DESC, id DESC', counts: `(SELECT COUNT(*) FROM media m WHERE m.album_id=albums.id) AS n` },
-  media: { group: 'content', cols: ['caption', 'sort', 'album_id'], search: ['caption'], order: 'id DESC', filter: ['album_id', 'type'], onDelete: (row) => unlink(row.file) },
+  leaders: { group: 'content', cols: ['name', 'name_en', 'title', 'title_en', 'bio', 'bio_en', 'photo', 'grp', 'sort', 'facebook', 'x', 'youtube', 'phone', 'active'], search: ['name', 'name_en', 'title'], order: `CASE grp WHEN 'patron' THEN 0 WHEN 'convenor' THEN 1 WHEN 'national' THEN 2 ELSE 3 END, sort, id` },
+  albums: { group: 'content', cols: ['title', 'title_en', 'description', 'description_en', 'cover', 'sort', 'event_date', 'active'], search: ['title', 'title_en'], order: 'event_date DESC, id DESC', counts: `(SELECT COUNT(*) FROM media m WHERE m.album_id=albums.id) AS n` },
+  media: { group: 'content', cols: ['caption', 'caption_en', 'sort', 'album_id'], search: ['caption', 'caption_en'], order: 'id DESC', filter: ['album_id', 'type'], onDelete: (row) => unlink(row.file) },
   // created/edited through the /documents routes below (multipart); list and delete are generic
   documents: { group: 'content', cols: ['status', 'category'], search: ['title', 'title_en', 'description'], order: 'pinned DESC, COALESCE(published_at,created_at) DESC, id DESC', filter: ['category'], noCreate: true, noUpdate: true, hide: ['file'], onDelete: (row) => D.remove(row.file) },
-  events: { group: 'content', cols: ['title', 'description', 'venue', 'event_date', 'image', 'status'], search: ['title', 'venue'], order: 'event_date DESC' },
+  events: { group: 'content', cols: ['title', 'title_en', 'description', 'description_en', 'venue', 'venue_en', 'event_date', 'image', 'status'], search: ['title', 'title_en', 'venue'], order: 'event_date DESC' },
   units: {
-    group: 'content', cols: ['state_code', 'district', 'head_name', 'head_title', 'phone', 'email', 'address', 'active'], search: ['state', 'district', 'head_name'], order: 'state, district', extra: ['state'],
+    group: 'content', cols: ['state_code', 'district', 'district_en', 'head_name', 'head_name_en', 'head_title', 'head_title_en', 'phone', 'email', 'address', 'address_en', 'active'], search: ['state', 'district', 'district_en', 'head_name', 'head_name_en'], order: 'state, district', extra: ['state'],
     pre: (d) => { const s = U.stateByCode(d.state_code); if (!s) throw new Error('राज्य चुनें'); d.state = s.hi; },
   },
-  notices: { group: 'content', cols: ['text', 'link', 'sort', 'active'], search: ['text'], order: 'sort, id DESC' },
-  pages: { group: 'content', cols: ['title', 'body'], search: ['title', 'slug'], order: 'slug', noCreate: true, noDelete: true, pre: (d) => { d.body = U.cleanHtml(d.body); d.updated_at = U.nowSql(); } },
+  notices: { group: 'content', cols: ['text', 'text_en', 'link', 'sort', 'active'], search: ['text', 'text_en'], order: 'sort, id DESC' },
+  pages: { group: 'content', cols: ['title', 'title_en', 'body', 'body_en'], search: ['title', 'slug'], order: 'slug', noCreate: true, noDelete: true, pre: (d) => { d.body = U.cleanHtml(d.body); htmlEn(d); d.updated_at = U.nowSql(); } },
   campaigns: { group: 'finance', cols: ['title', 'description', 'target', 'active'], search: ['title'], order: 'id DESC', money: ['target'] },
   expenses: {
     group: 'finance', cols: ['date', 'category', 'amount', 'payee', 'note', 'voucher'], search: ['category', 'payee', 'note'], order: 'date DESC,id DESC', money: ['amount'], extra: ['created_by'],
@@ -227,7 +229,7 @@ r.delete('/r/:res/:id', resOf, (req, res) => {
 const docText = (v, n) => String(v ?? '').replace(/\r\n/g, '\n').trim().slice(0, n);
 function docData(b, old) {
   const d = {
-    title: docText(b.title, 250), title_en: docText(b.title_en, 250), description: docText(b.description, 2000),
+    title: docText(b.title, 250), title_en: docText(b.title_en, 250), description: docText(b.description, 2000), description_en: docText(b.description_en, 2000),
     category: b.category, status: b.status, pinned: +b.pinned ? 1 : 0, published_at: docText(b.published_at, 10) || null,
   };
   if (!d.title) throw new Error('शीर्षक आवश्यक है।');
@@ -291,12 +293,12 @@ r.post('/media/photos', can('content'), upload.array('files', 30), wrap(async (r
 r.post('/media/video', can('content'), (req, res) => {
   const id = U.ytId(req.body.url);
   if (!id) return fail(res, 'YouTube लिंक सही नहीं है।');
-  db.prepare(`INSERT INTO media(type,youtube_id,caption) VALUES('video',?,?)`).run(id, String(req.body.caption || '').slice(0, 200));
+  db.prepare(`INSERT INTO media(type,youtube_id,caption,caption_en) VALUES('video',?,?,?)`).run(id, String(req.body.caption || '').slice(0, 200), String(req.body.caption_en || '').slice(0, 200));
   ok(res);
 });
 
 // ---------------------------------------------------------------- members
-const MEMBER_COLS = ['name', 'father_name', 'dob', 'gender', 'mobile', 'email', 'state_code', 'district', 'city', 'address', 'pincode', 'occupation', 'qualification', 'photo', 'designation', 'referral', 'notes', 'valid_till'];
+const MEMBER_COLS = ['name', 'father_name', 'dob', 'gender', 'mobile', 'email', 'state_code', 'district', 'city', 'address', 'pincode', 'occupation', 'qualification', 'photo', 'designation', 'referral', 'notes', 'valid_till', 'show_public'];
 function memberQuery(q) {
   const where = [], args = [];
   if (q.q) { where.push('(name LIKE ? OR mobile LIKE ? OR member_no LIKE ? OR district LIKE ? OR email LIKE ?)'); const s = '%' + q.q + '%'; args.push(s, s, s, s, s); }
@@ -341,6 +343,7 @@ function memberData(b) {
   const d = {};
   for (const k of MEMBER_COLS) if (k in b) d[k] = typeof b[k] === 'string' ? b[k].trim() : b[k];
   if ('mobile' in d) d.mobile = U.normMobile(d.mobile);
+  if ('show_public' in d) d.show_public = +d.show_public ? 1 : 0;
   return d;
 }
 function checkMember(d, partial) {

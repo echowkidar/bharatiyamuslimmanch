@@ -21,6 +21,28 @@ const PAGES = {
   refund: ['रिफंड नीति', `<p>दान/योगदान स्वैच्छिक होते हैं और सामान्यतः वापस नहीं किए जाते। तकनीकी कारण से दोहरी कटौती या असफल भुगतान में कटी राशि पेमेंट गेटवे के नियमों के अनुसार 5–7 कार्य दिवस में वापस आ जाती है। सहायता के लिए संपर्क पृष्ठ से हमें लिखें।</p>`],
 };
 
+const PRIVACY_CARD = '<p>सदस्यता कार्ड (नाम, फ़ोटो, पिता/पति का नाम, पद, ज़िला, सदस्यता संख्या) पंजीकृत मोबाइल नंबर डालकर खोला जा सकता है, इसलिए जिसे आपका नंबर पता है वह आपका कार्ड देख सकता है। वेबसाइट की खोज में सदस्य का नाम तभी दिखता है जब सदस्य ने इसकी अनुमति दी हो; यह अनुमति कभी भी वापस ली जा सकती है।</p>';
+const PAGES_EN = {
+  about: ['About us', `<h2>Bharatiya Muslim Manch</h2>
+<p>Bharatiya Muslim Manch is a national platform that works within the framework of the Indian Constitution for education, justice, livelihood, civil rights and mutual brotherhood.</p>
+<p>The patron of the Manch is <b>Mohammad Adeeb</b> (former Member of Parliament, Rajya Sabha) and its National Convenor is <b>Dr. Mumtaz Alam Rizvi</b>.</p>
+<h3>What we believe</h3>
+<ul><li>The Constitution is supreme: equality, dignity and justice are the right of every citizen.</li><li>Only education and employment can bring progress to the community and the country.</li><li>Dialogue and brotherhood with all communities are our strength.</li></ul>`],
+  constitution: ['Aims & Constitution', `<h2>Aims of the Manch</h2>
+<ol><li>To protect the values of the Indian Constitution (justice, liberty, equality and fraternity) and spread awareness of them.</li><li>To help young people reach education, scholarships, skill development and employment.</li><li>To protect waqf properties and give legal help to those in need.</li><li>To promote communal harmony, dialogue and peace.</li><li>To work for the empowerment of women and of deprived and weaker sections.</li></ol>`],
+  privacy: ['Privacy policy', `<p>We collect your personal information (name, mobile, address, photo and so on) only for membership, receipts and communication from the Manch. It will not be sold to or shared with any third party without your consent, except where the law requires it.</p>
+<p>Online payments are made through an authorised payment gateway; we do not store sensitive card/UPI information.</p>
+<p>A membership card (name, photo, father's/husband's name, designation, district, membership number) can be opened by entering the registered mobile number, so anyone who knows your number can see your card. A member appears in the site search only with the member's permission, which can be withdrawn at any time.</p>
+<p>To correct or delete your information, please write to us from the contact page.</p>`],
+  terms: ['Terms & conditions', `<p>By using this website you agree to these terms. Approval of a membership application is at the discretion of the Manch. The membership card is only for identification and verification of membership and is not transferable.</p>
+<p>Donations are voluntary. The donor must be a citizen of India and the money must come from a lawful source.</p>`],
+  refund: ['Refund policy', `<p>Donations are voluntary and are generally not refunded. If an amount is deducted twice or a payment fails for a technical reason, the money is returned in 5–7 working days under the rules of the payment gateway. For help, please write to us from the contact page.</p>`],
+};
+const LEADERS_EN = [
+  ['राज्यसभा के पूर्व सदस्य (2008–2014), उत्तर प्रदेश। अलीगढ़ मुस्लिम विश्वविद्यालय के पूर्व छात्र एवं पूर्व कोर्ट सदस्य। संविधान, शिक्षा और वक़्फ़ संरक्षण के मुद्दों पर मुखर आवाज़।', 'Former member of the Rajya Sabha (2008–2014) from Uttar Pradesh. Alumnus and former Court member of Aligarh Muslim University. A strong voice on the Constitution, education and the protection of waqf.'],
+  ['भारतीय मुस्लिम मंच के राष्ट्रीय संयोजक। मंच के संगठनात्मक विस्तार और राज्यों/ज़िलों में इकाइयों के गठन का नेतृत्व।', 'National Convenor of Bharatiya Muslim Manch. Leads the growth of the organisation and the formation of units in states and districts.'],
+];
+
 function run() {
   // first admin
   if (!db.prepare('SELECT 1 FROM users LIMIT 1').get()) {
@@ -42,6 +64,12 @@ function run() {
   const insP = db.prepare('INSERT OR IGNORE INTO pages(slug,title,body) VALUES(?,?,?)');
   for (const [slug, [title, body]] of Object.entries(PAGES)) insP.run(slug, title, body);
 
+  // Text the admin has edited is never touched.
+  const enP = db.prepare('UPDATE pages SET title_en=?, body_en=? WHERE slug=? AND body=? AND body_en IS NULL AND title_en IS NULL');
+  for (const [slug, [t, b]] of Object.entries(PAGES_EN)) enP.run(t, b, slug, PAGES[slug][1]);
+  const parts = PAGES.privacy[1].split('\n');
+  db.prepare("UPDATE pages SET body=? WHERE slug='privacy' AND body=?").run([...parts.slice(0, 2), PRIVACY_CARD, ...parts.slice(2)].join('\n'), PAGES.privacy[1]);
+
   if (!db.prepare('SELECT 1 FROM leaders LIMIT 1').get()) {
     const ins = db.prepare('INSERT INTO leaders(name,name_en,title,title_en,bio,grp,sort,facebook) VALUES(?,?,?,?,?,?,?,?)');
     ins.run('जनाब मोहम्मद अदीब', 'Mohammad Adeeb', 'संरक्षक • पूर्व सांसद (राज्यसभा)', 'Patron • Former Member of Parliament (Rajya Sabha)',
@@ -50,6 +78,9 @@ function run() {
       'भारतीय मुस्लिम मंच के राष्ट्रीय संयोजक। मंच के संगठनात्मक विस्तार और राज्यों/ज़िलों में इकाइयों के गठन का नेतृत्व।', 'convenor', 2, 'https://www.facebook.com/mumtaz.alam.1650');
     db.prepare("UPDATE leaders SET photo='/img/leaders/mumtaz.webp' WHERE grp='convenor'").run();
   }
+
+  const enL = db.prepare('UPDATE leaders SET bio_en=? WHERE bio=? AND bio_en IS NULL');
+  for (const [hi, en] of LEADERS_EN) enL.run(en, hi);
 
   if (process.env.SEED_DEMO === '1' && !db.prepare('SELECT 1 FROM press LIMIT 1').get()) demo();
 }

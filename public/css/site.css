@@ -373,3 +373,4 @@ html.intro-on .intro{display:block;position:fixed;inset:0;z-index:1000;backgroun
 .sr-rows{display:grid;gap:1rem}.card.sr-row{display:flex;flex-direction:row;gap:1rem;padding:1.1rem 1.2rem;align-items:flex-start}.sr-row>span:last-child{min-width:0}.sr-row b{display:block;font-size:1.12rem;line-height:1.5}.sr-row p{color:var(--muted);font-size:.95rem;overflow-wrap:anywhere}
 @media (max-width:760px){.sr{padding:.6rem}.sr-foot.hide-m{display:none}.sr input[type=search]{font-size:1.05rem}}
 @media (max-width:560px){.nav{gap:.5rem;padding-inline:.8rem}.nav .brand{flex:0 1 auto;min-width:0;gap:.5rem}.nav .brand img{width:44px;height:44px;flex:none}.nav .brand b{font-size:clamp(.9rem,4.4vw,1.15rem);line-height:1.25}.nav .brand small{display:none}.nav-right{flex:none;gap:.4rem}}
+.leader h3 a:hover{text-decoration:underline;text-underline-offset:.2em}.leader-one{max-width:720px;margin:0 auto 2rem}

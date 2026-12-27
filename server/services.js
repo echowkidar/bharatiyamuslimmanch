@@ -22,13 +22,13 @@ function approveMember(id, by = 'system') {
 
 function createMember(d, { source = 'web' } = {}) {
   const st = U.stateByCode(d.state_code);
-  const info = db.prepare(`INSERT INTO members(name,father_name,dob,gender,mobile,email,state_code,state,district,city,address,pincode,occupation,qualification,photo,referral,source,designation)
-    VALUES(@name,@father_name,@dob,@gender,@mobile,@email,@state_code,@state,@district,@city,@address,@pincode,@occupation,@qualification,@photo,@referral,@source,@designation)`)
+  const info = db.prepare(`INSERT INTO members(name,father_name,dob,gender,mobile,email,state_code,state,district,city,address,pincode,occupation,qualification,photo,referral,source,designation,show_public)
+    VALUES(@name,@father_name,@dob,@gender,@mobile,@email,@state_code,@state,@district,@city,@address,@pincode,@occupation,@qualification,@photo,@referral,@source,@designation,@show_public)`)
     .run({
       name: d.name, father_name: d.father_name || null, dob: d.dob || null, gender: d.gender || null, mobile: d.mobile, email: d.email || null,
       state_code: d.state_code || null, state: st ? st.hi : d.state || null, district: d.district || null, city: d.city || null,
       address: d.address || null, pincode: d.pincode || null, occupation: d.occupation || null, qualification: d.qualification || null,
-      photo: d.photo || null, referral: d.referral || null, source, designation: d.designation || 'सदस्य',
+      photo: d.photo || null, referral: d.referral || null, source, designation: d.designation || 'सदस्य', show_public: +d.show_public ? 1 : 0,
     });
   return info.lastInsertRowid;
 }

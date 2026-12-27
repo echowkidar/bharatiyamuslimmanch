@@ -39,3 +39,4 @@ table{width:100%;border-collapse:collapse;font-size:.9rem}th,td{padding:.55rem .
 .drop{display:flex;flex-direction:column;align-items:center;gap:.3rem;padding:1.6rem 1rem;margin-bottom:1rem;border:2px dashed #b9c3e0;border-radius:14px;background:#f7f9ff;text-align:center;cursor:pointer}.drop:hover,.drop.over,.drop:focus-within{border-color:var(--pri2);background:#eaf0ff}.drop input{position:absolute;opacity:0;width:1px;height:1px}.drop span{overflow-wrap:anywhere}
 progress{width:100%;margin-top:.8rem;accent-color:var(--pri2)}
 .fg label.ck input{width:auto;flex:none}
+.gal button.cap{right:auto;left:4px}
