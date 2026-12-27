@@ -378,3 +378,11 @@ html.intro-on .intro{display:block;position:fixed;inset:0;z-index:1000;backgroun
 .jm-have{display:flex;align-items:center;gap:.7rem;width:100%;margin:.9rem 0 0;padding:.65rem 1rem;border-radius:14px;border:1px solid rgba(245,179,1,.45);background:rgba(245,179,1,.1);color:var(--ink);text-align:left;font-size:.95rem;line-height:1.45;cursor:pointer}
 .jm-have:hover{background:rgba(245,179,1,.2)}.jm-have b{color:var(--gold2)}.jm-have>span:nth-child(2){flex:1}.jm-have i{font-style:normal;color:var(--gold2)}
 #jmCard .muted{margin:.6rem 0 1.1rem}#jmCard .jm-actions{margin-top:1.1rem}
+.invite-note{display:flex;gap:.8rem;align-items:center;margin:0 0 1.1rem;padding:.75rem 1rem;border-radius:14px;border:1px solid rgba(45,212,150,.45);background:rgba(16,160,110,.16);text-align:left}.invite-note>span{font-size:1.5rem}.invite-note p{margin:0;line-height:1.5}.invite-note small{display:block;opacity:.8}
+#jmForm .invite-note{margin:.9rem 0}
+.invite{margin-top:2.4rem;padding:clamp(1.2rem,4vw,2.2rem);text-align:left}.invite h2{margin:.5rem 0 .3rem}
+.invite-g{display:grid;grid-template-columns:minmax(0,1fr) 150px;gap:1.6rem;align-items:start;margin-top:1.1rem}.invite-l{display:flex;gap:.6rem}.invite-l input{flex:1;min-width:0;font-family:Inter,monospace}.invite-l .btn{flex:none}
+.invite-c{margin:.7rem 0 0}.invite-c b{font-family:Inter,monospace;letter-spacing:.12em;color:var(--gold2)}
+.invite-q{text-align:center}.invite-q svg{display:block;width:100%;height:auto;background:#fff;border-radius:12px;padding:6px}.invite-q small{display:block;margin-top:.4rem;opacity:.8}
+.invite-s{display:grid;grid-template-columns:repeat(3,1fr);gap:.8rem;margin:1.6rem 0 .8rem;text-align:center}.invite-s>div{display:flex;flex-direction:column;padding:.9rem .5rem;border-radius:14px;border:1px solid var(--panel-b)}.invite-s dd{margin:0;font:800 1.9rem/1.2 Inter,var(--font);color:var(--gold2)}.invite-s dt{font-size:.88rem;opacity:.85}
+@media(max-width:640px){.invite-g{grid-template-columns:1fr}.invite-q{width:170px;margin:0 auto}.invite-l{flex-direction:column}.invite-s dd{font-size:1.5rem}.invite-s dt{font-size:.78rem}}

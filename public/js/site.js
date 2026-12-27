@@ -94,7 +94,11 @@
     const c = e.target.closest('[data-copy]');
     if (c) { navigator.clipboard && navigator.clipboard.writeText(c.dataset.copy); const t = c.textContent; c.textContent = '✓'; setTimeout(() => (c.textContent = t), 1500); }
     if (e.target.closest('[data-print]')) window.print();
+    if (e.target.matches('[data-select]')) e.target.select();
+    const sh = e.target.closest('[data-share]'); if (sh) navigator.share({ text: sh.dataset.share }).catch(() => {});
   });
+
+  if (navigator.share) $$('[data-share]').forEach((b) => { b.hidden = false; }); // the phone's own share sheet
 
   // ajax forms
   $$('form[data-ajax]').forEach((f) => {

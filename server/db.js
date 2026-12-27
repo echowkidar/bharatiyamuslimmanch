@@ -111,7 +111,9 @@ addCols('notices', EN('text'));
 addCols('pages', EN('title', 'body'));
 addCols('leaders', EN('bio'));
 addCols('documents', EN('description'));
-addCols('members', [['show_public', 'INTEGER NOT NULL DEFAULT 0']]); // member agreed to appear in the site search
+addCols('members', [['show_public', 'INTEGER NOT NULL DEFAULT 0'], // member agreed to appear in the site search
+  ['ref_code', 'TEXT'], ['referred_by', 'INTEGER']]); // invite link code; the member whose link was used
+raw.exec('CREATE UNIQUE INDEX IF NOT EXISTS idx_members_ref ON members(ref_code); CREATE INDEX IF NOT EXISTS idx_members_by ON members(referred_by)');
 
 const DEFAULT_SETTINGS = {
   site_name: 'भारतीय मुस्लिम मंच',

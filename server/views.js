@@ -6,6 +6,7 @@ const { TYPES } = require('./search');
 const { esc, fmtDate, STATES } = U;
 
 // ---------------------------------------------------------------- context
+const Ref = require('./referral');
 function ctxOf(req) {
   const lang = req.cookies && req.cookies.lang === 'en' ? 'en' : 'hi';
   const s = settings();
@@ -165,11 +166,14 @@ function searchPage(c, { q, total, counts, items, type, page, pages }) {
 
 // optional and never pre-ticked: without it a member does not appear in the site search
 const publicCheck = (c) => `<label class="check"><input type="checkbox" name="show_public" value="1"> <span>${c.L('(वैकल्पिक) वेबसाइट की खोज में मेरा नाम, फ़ोटो, पद और ज़िला दिखाएँ। मोबाइल और पता कभी नहीं दिखेगा।', '(Optional) Show my name, photo, designation and district in the website search. My mobile and address will never be shown.')}</span></label>`;
+// who invited this visitor (from the invite link they opened), and the note shown above the forms
+const inviterOf = (c) => Ref.inviter(c.req.cookies && c.req.cookies[Ref.COOKIE]);
+const inviteNote = (c, by) => `<div class="invite-note"><span aria-hidden="true">🤝</span><p>${c.L(`<b>${esc(by.name)}</b> ने आपको मंच से जुड़ने का निमंत्रण दिया है।`, `<b>${esc(by.name)}</b> has invited you to join the Manch.`)} <small>${c.L('आपकी सदस्यता इनके निमंत्रण से जुड़ेगी।', 'Your membership will be linked to this invitation.')}</small></p></div>`;
 const NO_POPUP = /^\/(join|donate|pay|card|verify|receipt)/;
 function joinPopup(c) {
   if (NO_POPUP.test(c.req.path)) return '';
   const { L } = c;
-  const fee = parseInt(c.s.membership_fee) || 0;
+  const fee = parseInt(c.s.membership_fee) || 0, by = inviterOf(c);
   return `<div class="jm" id="joinModal" role="dialog" aria-modal="true" aria-labelledby="jmT" hidden>
   <div class="jm-box">
     <button class="jm-x" type="button" data-jm-close aria-label="${L('बंद करें', 'Close')}">×</button>
@@ -186,6 +190,7 @@ function joinPopup(c) {
         <div class="jm-actions"><button class="btn btn-gold btn-lg" type="submit">${L('कार्ड दिखाएँ', 'Show card')} →</button><button class="btn btn-ghost" type="button" data-jm-back>← ${L('सदस्यता फॉर्म', 'Membership form')}</button></div>
       </form>
       <form id="jmForm" data-mjoin action="/api/join" method="post" enctype="multipart/form-data" novalidate>
+        ${by ? inviteNote(c, by) : ''}
         <div class="fgrid">
           ${field(L('पूरा नाम', 'Full name'), '<input name="name" required maxlength="80" autocomplete="name">', { req: 1 })}
           ${field(L('मोबाइल नंबर', 'Mobile number'), '<input name="mobile" required inputmode="numeric" maxlength="10" pattern="[6-9][0-9]{9}" autocomplete="tel-national">', { req: 1 })}
@@ -200,7 +205,7 @@ function joinPopup(c) {
         <div class="jm-actions"><button class="btn btn-gold btn-lg" type="submit">${L('सदस्य बनें', 'Join now')} →</button><button class="btn btn-ghost" type="button" data-jm-close>${L('अभी नहीं — वेबसाइट देखें', 'Not now — explore the site')}</button></div>
         <p class="tiny muted"><a href="/join">${L('पूरा सदस्यता फॉर्म (पता, शिक्षा आदि)', 'Full membership form')}</a> • <a href="/p/privacy">${L('गोपनीयता', 'Privacy')}</a></p>
       </form>
-      <div class="jm-done" hidden><p class="big-ok">✓</p><h3>${L('धन्यवाद! आपका आवेदन मिल गया', 'Thank you! Application received')}</h3><p class="muted">${L('स्वीकृति के बाद "कार्ड पाएँ" पेज पर अपना मोबाइल नंबर डालकर सदस्यता कार्ड और सदस्यता संख्या पा सकेंगे।', 'After approval, enter your mobile number on the "Get card" page to get your card and membership number.')}</p><button class="btn btn-gold" type="button" data-jm-close>${L('वेबसाइट देखें', 'Explore the site')}</button></div>
+      <div class="jm-done" hidden><p class="big-ok">✓</p><h3>${L('धन्यवाद! आपका आवेदन मिल गया', 'Thank you! Application received')}</h3><p class="muted">${L('स्वीकृति के बाद "कार्ड पाएँ" पेज पर अपना मोबाइल नंबर डालकर सदस्यता कार्ड और सदस्यता संख्या पा सकेंगे। वहीं से आपको अपना निमंत्रण लिंक भी मिलेगा।', 'After approval, enter your mobile number on the "Get card" page to get your card, membership number and your own invite link.')}</p><button class="btn btn-gold" type="button" data-jm-close>${L('वेबसाइट देखें', 'Explore the site')}</button></div>
     </div>
   </div></div>`;
 }
@@ -479,10 +484,11 @@ const stateOptions = (c, sel) => `<option value="">${c.L('— राज्य �
 
 function joinPage(c) {
   const fee = parseInt(c.s.membership_fee) || 0;
-  const { L } = c;
+  const { L } = c, by = inviterOf(c);
   const body = `${head(c, L('सदस्यता', 'Membership'), L('भारतीय मुस्लिम मंच के सदस्य बनें', 'Become a member of Bharatiya Muslim Manch'), L('फॉर्म भरें, अनुमोदन के बाद आपको डिजिटल सदस्यता कार्ड मिलेगा।', 'Fill the form; after approval you will receive a digital membership card.'))}
   <section class="sec"><div class="wrap form-wrap">
   <form class="form glass" id="joinForm" data-ajax action="/api/join" method="post" enctype="multipart/form-data" novalidate>
+    ${by ? inviteNote(c, by) : c.req.query.invite === 'invalid' ? `<div class="notice">${L('यह निमंत्रण लिंक अब मान्य नहीं है, लेकिन आप नीचे से सदस्य बन सकते हैं।', 'This invite link is no longer valid, but you can still join below.')}</div>` : ''}
     ${fee ? `<div class="notice">${L('सदस्यता शुल्क', 'Membership fee')}: <b>₹${fee}</b> — ${L('फॉर्म जमा करने के बाद भुगतान पेज खुलेगा।', 'the payment page opens after you submit.')}</div>` : ''}
     <div class="photo-pick"><label for="photoIn" class="photo-box" id="photoBox"><span>📷<br>${L('फ़ोटो जोड़ें', 'Add photo')}</span></label><input id="photoIn" type="file" name="photo" accept="image/jpeg,image/png,image/webp" hidden><small>${L('कार्ड के लिए साफ़ पासपोर्ट-साइज़ फ़ोटो (अधिकतम 5MB)', 'Clear passport-size photo for the card (max 5MB)')}</small></div>
     <div class="fgrid">
@@ -499,7 +505,8 @@ function joinPage(c) {
       ${field(L('पूरा पता', 'Full address'), '<textarea name="address" rows="2" maxlength="300"></textarea>', { cls: 'full' })}
       ${field(L('पेशा', 'Occupation'), '<input name="occupation" maxlength="60">')}
       ${field(L('शिक्षा', 'Qualification'), '<input name="qualification" maxlength="60">')}
-      ${field(L('रेफरेंस (यदि कोई)', 'Referred by (if any)'), '<input name="referral" maxlength="80">', { cls: 'full' })}
+      ${field(L('रेफरेंस (यदि कोई)', 'Referred by (if any)'), '<input name="referral" maxlength="80">')}
+      ${field(L('निमंत्रण कोड (यदि हो)', 'Invite code (if any)'), `<input name="ref" maxlength="200" autocomplete="off" autocapitalize="characters" value="${by ? esc(Ref.codeOf(by.id)) : ''}">`, { hint: L('जिस सदस्य ने आपको जोड़ा, उसका कोड या लिंक', 'The code or link of the member who invited you') })}
     </div>
     <input type="text" name="website" class="hp-field" tabindex="-1" autocomplete="off" aria-hidden="true">
     <label class="check"><input type="checkbox" name="consent" value="1" required> <span>${L('मैं भारत का नागरिक हूँ, मंच के उद्देश्यों से सहमत हूँ और मेरी दी गई जानकारी सही है। मैं अपनी जानकारी के सदस्यता कार्य हेतु उपयोग की अनुमति देता/देती हूँ।', 'I am a citizen of India, I agree with the aims of the Manch and the information I gave is correct. I allow my details to be used for membership purposes.')}</span></label>
@@ -517,7 +524,7 @@ function joinPage(c) {
 function joinDone(c, m) {
   const body = `${head(c, '', c.L('धन्यवाद! आपका आवेदन प्राप्त हो गया', 'Thank you! Your application is received'))}
   <section class="sec"><div class="wrap narrow"><div class="paper center"><p class="big-ok">✓</p><p>${c.L('आवेदक', 'Applicant')}: <b>${esc(m.name)}</b></p>
-  <p>${c.L('आपके आवेदन की समीक्षा के बाद सदस्यता स्वीकृत की जाएगी। स्वीकृति के बाद आप अपना सदस्यता कार्ड', 'Your application will be reviewed. After approval you can download your card')} <a href="/card">${c.L('यहाँ से', 'here')}</a> ${c.L('अपना मोबाइल नंबर डालकर डाउनलोड कर सकेंगे। सदस्यता संख्या भी वहीं मिलेगी।', 'using your mobile number.')}</p>
+  <p>${c.L('आपके आवेदन की समीक्षा के बाद सदस्यता स्वीकृत की जाएगी। स्वीकृति के बाद आप अपना सदस्यता कार्ड', 'Your application will be reviewed. After approval you can download your card')} <a href="/card">${c.L('यहाँ से', 'here')}</a> ${c.L('अपना मोबाइल नंबर डालकर डाउनलोड कर सकेंगे। सदस्यता संख्या और आपका अपना निमंत्रण लिंक भी वहीं मिलेगा।', 'using your mobile number. Your own invite link will be there too.')}</p>
   <p><a class="btn btn-gold" href="/">${c.L('होम पर जाएँ', 'Back home')}</a></p></div></div></section>`;
   return layout(c, { title: c.L('आवेदन प्राप्त', 'Application received'), body, noindex: true });
 }
@@ -637,10 +644,26 @@ function idCardHtml(m, qrSvg, s) {
   <div class="idc-b"><div class="idc-qr">${qrSvg}</div><p>स्कैन करके सदस्यता सत्यापित करें<br><small>Scan to verify membership</small></p>
     <p class="idc-c">${esc(s.office_address)}<br>${esc(s.email || '')} ${s.phone ? '• ' + esc(s.phone) : ''}</p><p class="idc-site">${esc(cfg.SITE_URL.replace(/^https?:\/\//, ''))}</p></div></div>`;
 }
-function cardPage(c, m, qrSvg) {
+/** Below the card: the member's invite link and how many people joined through it (numbers only, never names). */
+function inviteBox(c, m, inv) {
+  const { L } = c, n = (x) => Number(x).toLocaleString('en-IN');
+  const text = L(`अस्सलामु अलैकुम / नमस्ते! मैं भारतीय मुस्लिम मंच का सदस्य हूँ। आप भी इस लिंक से जुड़ें: ${inv.link}`, `Hello! I am a member of Bharatiya Muslim Manch. Join us through this link: ${inv.link}`);
+  return `<section class="invite glass no-print" aria-labelledby="invT">
+    <span class="kicker">${L('सदस्य जोड़ें', 'Invite members')}</span><h2 id="invT">${L('आपका निमंत्रण लिंक', 'Your invite link')}</h2>
+    <p class="muted">${L('इस लिंक से जो भी सदस्य बनेगा, वह आपसे जुड़ेगा। वह आगे अपने लिंक से दूसरों को जोड़ेगा, और सब आपकी टीम में गिने जाएँगे।', 'Whoever joins through this link is linked to you. They can invite others with their own link, and all of them count in your team.')}</p>
+    <div class="invite-g"><div>
+      <div class="invite-l"><input readonly value="${esc(inv.link)}" aria-label="${L('निमंत्रण लिंक', 'Invite link')}" data-select><button class="btn btn-gold" type="button" data-copy="${esc(inv.link)}">${L('कॉपी करें', 'Copy')}</button></div>
+      <p class="invite-c">${L('कोड', 'Code')}: <b>${esc(inv.code)}</b></p>
+      <div class="share"><a href="https://wa.me/?text=${encodeURIComponent(text)}" target="_blank" rel="noopener">WhatsApp</a><a href="https://www.facebook.com/sharer/sharer.php?u=${encodeURIComponent(inv.link)}" target="_blank" rel="noopener">Facebook</a><button type="button" data-share="${esc(text)}" hidden>${L('और ऐप…', 'More apps…')}</button></div>
+    </div><div class="invite-q">${inv.qr}<small>${L('स्कैन करके जुड़ें', 'Scan to join')}</small></div></div>
+    <dl class="invite-s"><div><dd>${n(inv.direct)}</dd><dt>${L('आपसे सीधे जुड़े', 'Joined through you')}</dt></div><div><dd>${n(inv.pending)}</dd><dt>${L('स्वीकृति बाकी', 'Awaiting approval')}</dt></div><div><dd>${n(inv.team)}</dd><dt>${L('आपकी पूरी टीम', 'Your whole team')}</dt></div></dl>
+    ${inv.by ? `<p class="tiny muted">${L('आपको जोड़ा', 'Invited by')}: <b>${esc(inv.by.name)}</b></p>` : ''}
+  </section>`;
+}
+function cardPage(c, m, qrSvg, inv) {
   const body = `${head(c, c.L('सदस्यता कार्ड', 'Membership card'), m.name)}
   <section class="sec"><div class="wrap narrow center"><div id="cardArea" class="card-area">${idCardHtml(m, qrSvg, c.s)}</div>
-  <p class="no-print"><button class="btn btn-gold" id="dlCard">⬇️ ${c.L('कार्ड PNG डाउनलोड', 'Download card (PNG)')}</button> <button class="btn btn-ghost" data-print>🖨️ ${c.L('प्रिंट', 'Print')}</button></p></div></section>`;
+  <p class="no-print"><button class="btn btn-gold" id="dlCard">⬇️ ${c.L('कार्ड PNG डाउनलोड', 'Download card (PNG)')}</button> <button class="btn btn-ghost" data-print>🖨️ ${c.L('प्रिंट', 'Print')}</button></p>${inviteBox(c, m, inv)}</div></section>`;
   return layout(c, { title: c.L('सदस्यता कार्ड', 'Membership card'), body, noindex: true, scripts: '<script src="/vendor/html-to-image.js" defer></script><script src="/js/card.js" defer></script>' });
 }
 function verifyPage(c, m) {

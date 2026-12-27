@@ -10,6 +10,7 @@ const S = require('../services');
 const phonepe = require('../phonepe');
 const D = require('../documents');
 const Search = require('../search');
+const Ref = require('../referral');
 
 const r = express.Router();
 const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 6 * 1024 * 1024, files: 1 } });
@@ -137,6 +138,10 @@ r.post('/api/join', lim(8), upload.single('photo'), wrap(async (req, res) => {
   if (!b.consent) return bad(res, 'कृपया घोषणा स्वीकार करें।');
   if (b.dob && !/^\d{4}-\d{2}-\d{2}$/.test(b.dob)) return bad(res, 'जन्म तिथि सही नहीं है।');
   if (b.pincode && !/^\d{6}$/.test(b.pincode)) return bad(res, 'पिन कोड 6 अंकों का होना चाहिए।');
+  // the form carries the invite code (prefilled from the link, and the applicant may clear or type it); a form without the field falls back to the cookie
+  const typed = b.ref === undefined ? '' : clean(b.ref, 200);
+  const by = Ref.inviter(b.ref === undefined ? req.cookies[Ref.COOKIE] : typed);
+  if (typed && !by) return bad(res, 'निमंत्रण कोड सही नहीं है। कोड जाँचें या यह खाना खाली छोड़ दें।');
   const dup = db.prepare(`SELECT id,status FROM members WHERE mobile=? AND status IN ('pending','active') LIMIT 1`).get(mobile);
   if (dup) return bad(res, dup.status === 'active' ? 'इस मोबाइल नंबर से सदस्यता पहले से सक्रिय है। "कार्ड पाएँ" पेज पर यही नंबर डालकर अपना कार्ड देखें।' : 'इस मोबाइल नंबर से आवेदन पहले ही प्राप्त हो चुका है।');
   let photo = null;
@@ -147,7 +152,7 @@ r.post('/api/join', lim(8), upload.single('photo'), wrap(async (req, res) => {
   const id = S.createMember({
     name: clean(b.name, 80), father_name: clean(b.father_name, 80), dob: b.dob, gender: ['M', 'F', 'O'].includes(b.gender) ? b.gender : null, mobile,
     email: clean(b.email, 100), state_code: st.code, district: clean(b.district, 60), city: clean(b.city, 60), address: clean(b.address, 300),
-    pincode: b.pincode, occupation: clean(b.occupation, 60), qualification: clean(b.qualification, 60), referral: clean(b.referral, 80), photo, show_public: b.show_public === '1',
+    pincode: b.pincode, occupation: clean(b.occupation, 60), qualification: clean(b.qualification, 60), referral: clean(b.referral, 80), photo, show_public: b.show_public === '1', referred_by: by && by.id,
   });
   const fee = (parseInt(settings().membership_fee) || 0) * 100;
   if (fee > 0) {
@@ -157,6 +162,12 @@ r.post('/api/join', lim(8), upload.single('photo'), wrap(async (req, res) => {
   if (settings().auto_approve === '1') S.approveMember(id, 'auto');
   res.json({ ok: true, redirect: `/join/done?id=${id}&k=${U.hmac('join' + id)}` });
 }));
+// A member's invite link. Remembered for 30 days, so the visitor may look around first; the latest link wins.
+r.get('/r/:code', lim(120, 15), (req, res) => {
+  const by = Ref.inviter(req.params.code);
+  if (by) res.cookie(Ref.COOKIE, Ref.clean(req.params.code), { maxAge: Ref.DAYS * 864e5, httpOnly: true, sameSite: 'lax', secure: cfg.SITE_URL.startsWith('https:') });
+  res.set('Cache-Control', 'no-store').redirect(by ? '/join' : '/join?invite=invalid');
+});
 r.get('/join', (req, res) => html(res, V.joinPage(V.ctxOf(req))));
 r.get('/join/done', (req, res, next) => {
   const id = parseInt(req.query.id);
@@ -185,7 +196,9 @@ r.get('/card/:no', wrap(async (req, res, next) => {
   const m = db.prepare(`SELECT * FROM members WHERE member_no=? AND status='active'`).get(no);
   if (!m) return next();
   const qr = await QRCode.toString(`${cfg.SITE_URL}/verify/${encodeURIComponent(no)}`, { type: 'svg', margin: 0, errorCorrectionLevel: 'M' });
-  html(res, V.cardPage(V.ctxOf(req), m, qr));
+  const link = Ref.linkOf(Ref.codeOf(m.id));
+  const inv = { link, code: Ref.codeOf(m.id), qr: await QRCode.toString(link, { type: 'svg', margin: 1, errorCorrectionLevel: 'M' }), ...Ref.stats(m.id), by: Ref.chain(m.id)[0] };
+  html(res.set('Cache-Control', 'no-store'), V.cardPage(V.ctxOf(req), m, qr, inv));
 }));
 r.get('/verify/:no', lim(60, 15), (req, res) => {
   const m = db.prepare('SELECT * FROM members WHERE member_no=?').get(req.params.no.toUpperCase());
@@ -284,6 +297,6 @@ r.get('/sitemap.xml', (req, res) => {
   db.prepare(`SELECT id FROM documents WHERE status='published'`).all().forEach((d) => urls.push('/documents/' + d.id));
   res.type('xml').send(`<?xml version="1.0" encoding="UTF-8"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">${urls.map((u) => `<url><loc>${cfg.SITE_URL}${u}</loc></url>`).join('')}</urlset>`);
 });
-r.get('/robots.txt', (req, res) => res.type('text').send(`User-agent: *\nAllow: /\nDisallow: /admin\nDisallow: /api/\nDisallow: /pay/\nDisallow: /receipt/\nDisallow: /card/\nDisallow: /search\nSitemap: ${cfg.SITE_URL}/sitemap.xml\n`));
+r.get('/robots.txt', (req, res) => res.type('text').send(`User-agent: *\nAllow: /\nDisallow: /admin\nDisallow: /api/\nDisallow: /pay/\nDisallow: /receipt/\nDisallow: /card/\nDisallow: /r/\nDisallow: /search\nSitemap: ${cfg.SITE_URL}/sitemap.xml\n`));
 
 module.exports = r;

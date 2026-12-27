@@ -4,6 +4,7 @@ const bcrypt = require('bcryptjs');
 const jwt = require('jsonwebtoken');
 const rateLimit = require('express-rate-limit');
 const QRCode = require('qrcode');
+const Ref = require('../referral');
 const fs = require('fs');
 const path = require('path');
 const { db, settings, setSetting, audit, DEFAULT_SETTINGS } = require('../db');
@@ -319,8 +320,8 @@ r.get('/members', can('members'), (req, res) => {
 });
 r.get('/members/export.csv', can('members'), (req, res) => {
   const { W, args } = memberQuery(req.query);
-  const rows = db.prepare(`SELECT * FROM members ${W} ORDER BY id`).all(...args);
-  const cols = [['member_no', 'Member No'], ['name', 'Name'], ['father_name', 'Father/Husband'], ['dob', 'DOB'], ['gender', 'Gender'], ['mobile', 'Mobile'], ['email', 'Email'], ['state', 'State'], ['district', 'District'], ['city', 'City'], ['address', 'Address'], ['pincode', 'PIN'], ['occupation', 'Occupation'], ['qualification', 'Qualification'], ['designation', 'Designation'], ['status', 'Status'], ['joined_at', 'Joined'], ['valid_till', 'Valid till'], ['referral', 'Referral']];
+  const rows = db.prepare(`SELECT *, (SELECT p.name || ' (' || COALESCE(p.member_no,'') || ')' FROM members p WHERE p.id=members.referred_by) invited_by FROM members ${W} ORDER BY id`).all(...args);
+  const cols = [['member_no', 'Member No'], ['name', 'Name'], ['father_name', 'Father/Husband'], ['dob', 'DOB'], ['gender', 'Gender'], ['mobile', 'Mobile'], ['email', 'Email'], ['state', 'State'], ['district', 'District'], ['city', 'City'], ['address', 'Address'], ['pincode', 'PIN'], ['occupation', 'Occupation'], ['qualification', 'Qualification'], ['designation', 'Designation'], ['status', 'Status'], ['joined_at', 'Joined'], ['valid_till', 'Valid till'], ['referral', 'Referral'], ['invited_by', 'Invited by']];
   res.type('text/csv').attachment(`members-${U.todayISO()}.csv`).send(U.csv(rows, cols.map(([key, label]) => ({ key, label }))));
   log(req, 'members.export', rows.length);
 });
@@ -336,8 +337,9 @@ r.get('/members/cards', can('members'), wrap(async (req, res) => {
 r.get('/members/:id', can('members'), (req, res) => {
   const m = db.prepare('SELECT * FROM members WHERE id=?').get(req.params.id);
   if (!m) return fail(res, 'not found', 404);
+  const active = m.status === 'active', ref = { ...Ref.stats(m.id), by: Ref.chain(m.id)[0] || null, link: active ? Ref.linkOf(Ref.codeOf(m.id)) : null };
   const pays = db.prepare(`SELECT id,order_id,amount,status,paid_at,receipt_no FROM donations WHERE member_id=? ORDER BY id DESC`).all(m.id);
-  ok(res, { row: m, payments: pays, cardUrl: m.member_no && m.status === 'active' ? `/card/${encodeURIComponent(m.member_no)}?k=${U.hmac('card' + m.member_no)}` : null });
+  ok(res, { row: m, ref, payments: pays, cardUrl: m.member_no && m.status === 'active' ? `/card/${encodeURIComponent(m.member_no)}?k=${U.hmac('card' + m.member_no)}` : null });
 });
 function memberData(b) {
   const d = {};
@@ -399,9 +401,52 @@ r.delete('/members/:id', can('super'), (req, res) => {
   const m = db.prepare('SELECT photo FROM members WHERE id=?').get(req.params.id);
   if (!m) return fail(res, 'not found', 404);
   db.prepare('UPDATE donations SET member_id=NULL WHERE member_id=?').run(req.params.id);
+  db.prepare('UPDATE members SET referred_by=NULL WHERE referred_by=?').run(req.params.id);
   db.prepare('DELETE FROM members WHERE id=?').run(req.params.id);
   unlink(m.photo); log(req, 'member.delete', req.params.id); ok(res);
 });
+// ------------------------------------------------- invites: who brought whom
+// Change who invited a member: `to` is a member number, mobile, invite code or link; empty removes the link.
+r.put('/members/:id/inviter', can('members'), (req, res) => {
+  const m = db.prepare('SELECT id,referred_by FROM members WHERE id=?').get(req.params.id);
+  if (!m) return fail(res, 'not found', 404);
+  const to = String(req.body.to || '').trim();
+  let p = null;
+  if (to) {
+    p = db.prepare(`SELECT id,name FROM members WHERE status='active' AND (member_no=? OR mobile=?)`).get(to.toUpperCase(), U.normMobile(to)) || Ref.inviter(to);
+    if (!p) return fail(res, 'इस सदस्यता संख्या, मोबाइल या कोड का कोई सक्रिय सदस्य नहीं मिला।');
+  }
+  try { Ref.setInviter(m.id, p && p.id); } catch (e) { return fail(res, e.message); }
+  log(req, 'member.inviter', `${m.id}: ${m.referred_by || '-'} -> ${p ? p.id : '-'}`); ok(res, { by: p });
+});
+function inviteQuery(q) {
+  const where = ['c.referred_by IS NOT NULL'], args = [], day = (v) => /^\d{4}-\d{2}-\d{2}$/.test(v || '');
+  if (q.q) { const s = '%' + q.q + '%'; where.push('(p.name LIKE ? OR p.mobile LIKE ? OR p.member_no LIKE ? OR p.district LIKE ?)'); args.push(s, s, s, s); }
+  if (q.state_code) { where.push('p.state_code=?'); args.push(q.state_code); }
+  if (day(q.from)) { where.push(`date(c.joined_at,'+330 minutes')>=?`); args.push(q.from); }
+  if (day(q.to)) { where.push(`date(c.joined_at,'+330 minutes')<=?`); args.push(q.to); }
+  return { from: `FROM members c JOIN members p ON p.id=c.referred_by WHERE ${where.join(' AND ')}`, args };
+}
+r.get('/invites', can('members'), (req, res) => {
+  const page = Math.max(1, parseInt(req.query.page) || 1), per = 25, { from, args } = inviteQuery(req.query);
+  const sum = db.prepare(`SELECT COUNT(DISTINCT p.id) inviters, COALESCE(SUM(c.status='active'),0) active, COALESCE(SUM(c.status='pending'),0) pending ${from}`).get(...args);
+  const rows = db.prepare(`SELECT p.id,p.name,p.member_no,p.mobile,p.photo,p.district,p.state,p.status, SUM(c.status='active') direct, SUM(c.status='pending') pending ${from} GROUP BY p.id ORDER BY direct DESC, pending DESC, p.id LIMIT ? OFFSET ?`).all(...args, per, (page - 1) * per);
+  ok(res, { rows: rows.map((m) => ({ ...m, team: Ref.stats(m.id).team })), sum, total: sum.inviters, members: db.prepare(`SELECT COUNT(*) n FROM members WHERE status='active'`).get().n, page, per });
+});
+r.get('/invites/export.csv', can('members'), (req, res) => {
+  const { from, args } = inviteQuery(req.query);
+  const rows = db.prepare(`SELECT p.member_no pno,p.name pname,p.mobile pmobile,c.member_no,c.name,c.mobile,c.district,c.state,c.status,c.joined_at ${from} ORDER BY p.id,c.id`).all(...args);
+  const cols = [['pno', 'Invited by: member no'], ['pname', 'Invited by: name'], ['pmobile', 'Invited by: mobile'], ['member_no', 'Member no'], ['name', 'Name'], ['mobile', 'Mobile'], ['district', 'District'], ['state', 'State'], ['status', 'Status'], ['joined_at', 'Joined']];
+  res.type('text/csv').attachment(`invites-${U.todayISO()}.csv`).send(U.csv(rows, cols.map(([key, label]) => ({ key, label }))));
+  log(req, 'invites.export', rows.length);
+});
+r.get('/invites/:id', can('members'), (req, res) => {
+  const m = db.prepare('SELECT id,name,member_no,photo,district,state,status FROM members WHERE id=?').get(req.params.id);
+  if (!m) return fail(res, 'not found', 404);
+  const kids = db.prepare(`SELECT c.id,c.name,c.member_no,c.mobile,c.photo,c.district,c.state,c.status,c.joined_at, (SELECT COUNT(*) FROM members x WHERE x.referred_by=c.id AND x.status='active') direct FROM members c WHERE c.referred_by=? ORDER BY direct DESC, c.id DESC LIMIT 500`).all(m.id);
+  ok(res, { row: m, ...Ref.stats(m.id), chain: Ref.chain(m.id), kids });
+});
+
 /** Bulk import: rows = [{name,mobile,state_code|state,district,...}] already parsed by the browser from CSV. */
 r.post('/members/import', can('members'), (req, res) => {
   const rows = Array.isArray(req.body.rows) ? req.body.rows.slice(0, 5000) : [];

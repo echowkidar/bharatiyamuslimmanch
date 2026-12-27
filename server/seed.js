@@ -22,6 +22,8 @@ const PAGES = {
 };
 
 const PRIVACY_CARD = '<p>सदस्यता कार्ड (नाम, फ़ोटो, पिता/पति का नाम, पद, ज़िला, सदस्यता संख्या) पंजीकृत मोबाइल नंबर डालकर खोला जा सकता है, इसलिए जिसे आपका नंबर पता है वह आपका कार्ड देख सकता है। वेबसाइट की खोज में सदस्य का नाम तभी दिखता है जब सदस्य ने इसकी अनुमति दी हो; यह अनुमति कभी भी वापस ली जा सकती है।</p>';
+const PRIVACY_REF = '<p>यदि आप किसी सदस्य के निमंत्रण लिंक या कोड से जुड़ते हैं, तो मंच के रिकॉर्ड में दर्ज होता है कि आपको किसने जोड़ा। उस सदस्य को केवल जुड़े लोगों की संख्या दिखती है, आपका नाम या मोबाइल नहीं। लिंक खोलने वाले को निमंत्रण देने वाले का नाम दिखता है, और लिंक 30 दिन तक ब्राउज़र की कुकी में याद रहता है।</p>';
+const PRIVACY_REF_EN = "<p>If you join through a member's invite link or code, the Manch records who invited you. That member sees only how many people joined, never your name or mobile number. Anyone who opens the link sees the inviter's name, and the link is remembered in a browser cookie for 30 days.</p>";
 const PAGES_EN = {
   about: ['About us', `<h2>Bharatiya Muslim Manch</h2>
 <p>Bharatiya Muslim Manch is a national platform that works within the framework of the Indian Constitution for education, justice, livelihood, civil rights and mutual brotherhood.</p>
@@ -67,8 +69,10 @@ function run() {
   // Text the admin has edited is never touched.
   const enP = db.prepare('UPDATE pages SET title_en=?, body_en=? WHERE slug=? AND body=? AND body_en IS NULL AND title_en IS NULL');
   for (const [slug, [t, b]] of Object.entries(PAGES_EN)) enP.run(t, b, slug, PAGES[slug][1]);
-  const parts = PAGES.privacy[1].split('\n');
-  db.prepare("UPDATE pages SET body=? WHERE slug='privacy' AND body=?").run([...parts.slice(0, 2), PRIVACY_CARD, ...parts.slice(2)].join('\n'), PAGES.privacy[1]);
+  const parts = PAGES.privacy[1].split('\n'), privacy = (...add) => [...parts.slice(0, 2), ...add, ...parts.slice(2)].join('\n');
+  db.prepare("UPDATE pages SET body=? WHERE slug='privacy' AND body IN (?,?)").run(privacy(PRIVACY_CARD, PRIVACY_REF), privacy(), privacy(PRIVACY_CARD));
+  const en = PAGES_EN.privacy[1].split('\n');
+  db.prepare("UPDATE pages SET body_en=? WHERE slug='privacy' AND body_en=?").run([...en.slice(0, 3), PRIVACY_REF_EN, ...en.slice(3)].join('\n'), PAGES_EN.privacy[1]);
 
   if (!db.prepare('SELECT 1 FROM leaders LIMIT 1').get()) {
     const ins = db.prepare('INSERT INTO leaders(name,name_en,title,title_en,bio,grp,sort,facebook) VALUES(?,?,?,?,?,?,?,?)');
