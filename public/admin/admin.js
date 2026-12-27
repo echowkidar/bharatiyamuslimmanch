@@ -22,7 +22,7 @@ const TE = (m) => {
   return T(m);
 };
 const stateName = (s) => { const st = EN && LOOK && LOOK.states.find((x) => x.hi === s); return st ? st.en : s || ''; };
-const langBtn = () => `<button type="button" class="langb" data-lang="${EN ? 'hi' : 'en'}" lang="${EN ? 'hi' : 'en'}">🌐 ${EN ? 'हिंदी में देखें' : 'View in English'}</button>`;
+const langBtn = () => `<button type="button" class="langb" data-lang="${EN ? 'hi' : 'en'}" lang="${EN ? 'hi' : 'en'}" title="${EN ? 'हिंदी में देखें' : 'View in English'}" aria-label="${EN ? 'हिंदी में देखें' : 'View in English'}">${EN ? 'हिं' : 'EN'}</button>`;
 document.documentElement.lang = EN ? 'en' : 'hi';
 if (EN) document.title = 'Admin panel • Bharatiya Muslim Manch';
 document.addEventListener('click', (e) => { const b = e.target.closest('[data-lang]'); if (!b) return; try { localStorage.setItem('bmm_admin_lang', b.dataset.lang); } catch (x) { return; } location.reload(); });
@@ -136,7 +136,7 @@ async function boot() {
   try { if (!ME) { const j = await api('/me'); ME = j.user; ME.paymentMode = j.paymentMode; } LOOK = await api('/lookups'); } catch (e) { return renderLogin(); }
   app.innerHTML = `<div class="shell"><aside class="side"><div class="br"><img src="/img/logo.webp" alt=""><span>${T('BMM एडमिन')}</span></div>
   ${MENU.map(([t, , items]) => { const vis = items.filter((i) => GROUPS[i[2]].includes(ME.role)); return vis.length ? `${t ? `<h6>${t}</h6>` : ''}${vis.map(([k, l]) => `<a href="#/${k}" data-k="${k}">${l}</a>`).join('')}` : ''; }).join('')}
-  <h6>${T('खाता')}</h6>${langBtn()}<a href="/" target="_blank">${T('🌐 वेबसाइट देखें')}</a><a href="#" id="chpw">${T('🔑 पासवर्ड बदलें')}</a><a href="#" id="lo">${T('🚪 लॉगआउट (')}${esc(ME.username)})</a></aside><main class="main" id="main"></main></div>`;
+  <h6>${T('खाता')}</h6><a href="/" target="_blank">${T('🌐 वेबसाइट देखें')}</a><a href="#" id="chpw">${T('🔑 पासवर्ड बदलें')}</a><a href="#" id="lo">${T('🚪 लॉगआउट (')}${esc(ME.username)})</a></aside><main class="main" id="main"></main></div>`;
   $('#lo').onclick = async (e) => { e.preventDefault(); await api('/logout', { method: 'POST' }).catch(() => {}); ME = null; renderLogin(); };
   $('#chpw').onclick = (e) => { e.preventDefault(); pwModal(); };
   route();
@@ -157,7 +157,7 @@ async function route() {
   const main = old.cloneNode(false); old.replaceWith(main); main.innerHTML = `<p class="mut">${T('लोड हो रहा है…')}</p>`;
   try { await VIEWS[k](main); } catch (e) { if (e.message !== 'login') main.innerHTML = `<p class="err">${esc(e.message)}</p>`; }
 }
-const head = (t, right = '') => `<div class="top"><h2>${t}</h2><div class="row">${right}</div></div>`;
+const head = (t, right = '') => `<div class="top"><h2>${t}</h2><div class="row">${right}${langBtn()}</div></div>`;
 
 // ---------------------------------------------------------------- dashboard
 VIEWS.dashboard = async (main) => {
