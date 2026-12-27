@@ -155,6 +155,14 @@
   const close = () => { m.hidden = true; document.body.style.overflow = ''; safe.set('bmm_jm_seen', '1', true); last && last.focus && last.focus(); };
   m.addEventListener('click', (e) => { if (e.target === m || e.target.closest('[data-jm-close]')) close(); });
   addEventListener('keydown', (e) => { if (!m.hidden && e.key === 'Escape') close(); });
+  // "already a member?" swaps the join form for the card lookup (submitted by the shared data-ajax handler)
+  const title = $('#jmT'), joinTitle = title.textContent, have = $('[data-jm-card]');
+  const mode = (card) => {
+    $('#jmCard').hidden = !card; $('#jmForm').hidden = have.hidden = $('.jm-main > p').hidden = card;
+    title.textContent = card ? have.querySelector('b').textContent : joinTitle;
+    $(card ? '#jmCard input' : '#jmForm input[name=name]').focus({ preventScroll: true }); $('.jm-main').scrollTop = 0;
+  };
+  have.addEventListener('click', () => mode(true)); $('[data-jm-back]').addEventListener('click', () => mode(false));
   const form = $('#jmForm'), err = $('.form-err', form), btn = $('button[type=submit]', form);
   form.addEventListener('submit', async (e) => {
     e.preventDefault(); err.textContent = '';
@@ -168,7 +176,7 @@
       if (!j.ok) throw new Error(j.error || 'त्रुटि');
       safe.set('bmm_joined', String(Date.now()));
       if (j.redirect && !/^\/join\/done/.test(j.redirect)) { location.href = j.redirect; return; } // membership fee -> payment page
-      form.hidden = true; $('.jm-main > .kicker').hidden = true; $('#jmT').hidden = true; $('.jm-main > p').hidden = true; $('.jm-done').hidden = false;
+      form.hidden = have.hidden = true; $('.jm-main > .kicker').hidden = true; $('#jmT').hidden = true; $('.jm-main > p').hidden = true; $('.jm-done').hidden = false;
     } catch (er) { err.textContent = er.message; btn.disabled = false; btn.innerHTML = label; }
   });
   const go = () => setTimeout(open, 900);

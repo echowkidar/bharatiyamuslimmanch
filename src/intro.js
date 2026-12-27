@@ -254,7 +254,6 @@ async function start() {
   // compile the shaders first so the first frames do not hitch
   medal.visible = true; await renderer.compileAsync(scene, camera);
   if (!document.documentElement.classList.contains('intro-on')) { renderer.dispose(); return; } // timed out or skipped while loading
-  try { sessionStorage.setItem('bmm_intro', '1'); } catch (e) { /* private mode */ }
   api.started = true; el.classList.add('on');
   el.addEventListener('intro:seek', (e) => { held = true; cancelAnimationFrame(raf); draw(e.detail); }); // freeze on one moment (used for checking)
   if (api.calm) draw(4.95, 0); else draw(0);

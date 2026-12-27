@@ -374,3 +374,7 @@ html.intro-on .intro{display:block;position:fixed;inset:0;z-index:1000;backgroun
 @media (max-width:760px){.sr{padding:.6rem}.sr-foot.hide-m{display:none}.sr input[type=search]{font-size:1.05rem}}
 @media (max-width:560px){.nav{gap:.5rem;padding-inline:.8rem}.nav .brand{flex:0 1 auto;min-width:0;gap:.5rem}.nav .brand img{width:44px;height:44px;flex:none}.nav .brand b{font-size:clamp(.9rem,4.4vw,1.15rem);line-height:1.25}.nav .brand small{display:none}.nav-right{flex:none;gap:.4rem}}
 .leader h3 a:hover{text-decoration:underline;text-underline-offset:.2em}.leader-one{max-width:720px;margin:0 auto 2rem}
+.jm [hidden]{display:none!important}
+.jm-have{display:flex;align-items:center;gap:.7rem;width:100%;margin:.9rem 0 0;padding:.65rem 1rem;border-radius:14px;border:1px solid rgba(245,179,1,.45);background:rgba(245,179,1,.1);color:var(--ink);text-align:left;font-size:.95rem;line-height:1.45;cursor:pointer}
+.jm-have:hover{background:rgba(245,179,1,.2)}.jm-have b{color:var(--gold2)}.jm-have>span:nth-child(2){flex:1}.jm-have i{font-style:normal;color:var(--gold2)}
+#jmCard .muted{margin:.6rem 0 1.1rem}#jmCard .jm-actions{margin-top:1.1rem}

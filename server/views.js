@@ -178,6 +178,13 @@ function joinPopup(c) {
     <div class="jm-main">
       <span class="kicker">${L('सदस्यता', 'Membership')}</span><h2 id="jmT">${L('मंच के सदस्य बनें', 'Become a member')}</h2>
       <p class="muted sm">${L('सिर्फ़ एक मिनट — नीचे की जानकारी भरें।', 'Takes one minute — fill in the details below.')}${fee ? ' ' + L('शुल्क', 'Fee') + ' ₹' + fee : ''}</p>
+      <button class="jm-have" type="button" data-jm-card><span aria-hidden="true">🪪</span><span><b>${L('पहले से सदस्य हैं?', 'Already a member?')}</b> ${L('मोबाइल नंबर से अपना कार्ड पाएँ', 'Get your card with your mobile number')}</span><i aria-hidden="true">→</i></button>
+      <form id="jmCard" data-ajax action="/api/card" method="post" novalidate hidden>
+        <p class="muted">${L('सदस्यता फॉर्म में दिया गया मोबाइल नंबर लिखें। आपका कार्ड और सदस्यता संख्या दिख जाएगी।', 'Enter the mobile number you gave in the membership form to see your card and membership number.')}</p>
+        ${field(L('पंजीकृत मोबाइल नंबर', 'Registered mobile'), '<input name="mobile" required inputmode="numeric" maxlength="10" pattern="[6-9][0-9]{9}" autocomplete="tel-national">', { req: 1 })}
+        <div class="form-err" role="alert"></div>
+        <div class="jm-actions"><button class="btn btn-gold btn-lg" type="submit">${L('कार्ड दिखाएँ', 'Show card')} →</button><button class="btn btn-ghost" type="button" data-jm-back>← ${L('सदस्यता फॉर्म', 'Membership form')}</button></div>
+      </form>
       <form id="jmForm" data-mjoin action="/api/join" method="post" enctype="multipart/form-data" novalidate>
         <div class="fgrid">
           ${field(L('पूरा नाम', 'Full name'), '<input name="name" required maxlength="80" autocomplete="name">', { req: 1 })}
