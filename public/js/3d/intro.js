@@ -1,0 +1,57 @@
+import{A as Pe,B as Fe,C as Ce,c as J,d as we,e as E,f as Se,i as Me,k as be,l as T,m as Q,o as g,r as Z,s as ee,t as ze,w as te,y as Ae,z as w}from"./chunk-XQAP4ACD.js";var d=window.bmmIntro,s=document.getElementById("intro");d&&s&&document.documentElement.classList.contains("intro-on")&&Ne().catch(o=>{console.warn("Intro skipped:",o.message),d.end()});var ke=(o,m=0,r=1)=>Math.min(r,Math.max(m,o)),a=(o,m,r)=>ke((o-m)/(r-m)),x=o=>o*o*(3-2*o),Ee=o=>1-Math.pow(1-o,3),Ue=o=>o>=1?1:1-Math.pow(2,-10*o),S=6.9,_=5.7,u=2.35;async function Ne(){let o=s.querySelector("canvas"),m=Math.min(innerWidth,innerHeight)<700,r=new Ce({canvas:o,antialias:!m,powerPreference:"high-performance"});r.setClearColor(198164,1);let M=Math.min(devicePixelRatio||1,m?1.75:2);r.setPixelRatio(M);let f=new be,p=new Fe(50,1,.1,120),A=await new Pe().loadAsync("/img/logo.webp");A.colorSpace=Se,A.anisotropy=r.capabilities.getMaxAnisotropy();let c=m?118:190,V=document.createElement("canvas");V.width=V.height=c;let ae=V.getContext("2d",{willReadFrequently:!0});ae.drawImage(A.image,0,0,c,c);let L=ae.getImageData(0,0,c,c).data,oe=[],ne=[],ie=[];for(let e=0;e<c;e++)for(let t=0;t<c;t++){let n=(e*c+t)*4;L[n+3]<130||(oe.push(((t+.5)/c-.5)*2*u,(.5-(e+.5)/c)*2*u,0),ne.push(L[n]/255,L[n+1]/255,L[n+2]/255),ie.push(Math.random(),Math.random(),Math.random(),Math.random()))}let k=new Q;k.setAttribute("position",new T(oe,3)),k.setAttribute("aCol",new T(ne,3)),k.setAttribute("aSeed",new T(ie,4));let v={uT:{value:0},uForm:{value:0},uOrbit:{value:0},uFly:{value:0},uSize:{value:1},uFade:{value:1}},O=new Z(k,new w({transparent:!0,depthWrite:!1,blending:E,uniforms:v,vertexShader:`
+      attribute vec3 aCol; attribute vec4 aSeed; varying vec3 vC; varying float vA;
+      uniform float uT, uForm, uOrbit, uFly, uSize;
+      vec3 band(float s){ return s < .3333 ? vec3(1.,.5,.13) : (s < .6666 ? vec3(.93,.96,1.) : vec3(.08,.78,.4)); }
+      float ease(float x){ x = clamp(x,0.,1.); return x*x*x*(x*(x*6.-15.)+10.); }
+      void main(){
+        float k = floor(aSeed.x*3.), fr = fract(aSeed.x*3.);
+        // 1. three streams twisted round the camera path
+        float u = fract(aSeed.y + uT*.16), z = mix(-58., 16., u);
+        float a = z*.17 + k*2.0944 + uT*.9 + (fr-.5)*1.15;
+        float r = 3.1 + sin(z*.22 + uT*1.6 + k)*.55 + (aSeed.z-.5)*1.1;
+        vec3 p1 = vec3(cos(a)*r, sin(a)*r, z);
+        // 2. the emblem
+        float f = ease(uForm*1.75 - aSeed.w*.45 - length(position.xy)/${u.toFixed(2)}*.3);
+        vec3 p2 = position; p2.z += (aSeed.z-.5)*.16 + sin(uT*2. + position.x*2.)*.04;
+        vec3 p = mix(p1, p2, f);
+        float sw = sin(f*3.14159), an = sw*(2.2 + aSeed.y*1.4);
+        p.xy = mat2(cos(an), -sin(an), sin(an), cos(an))*p.xy*(1. + sw*.35);
+        // 3. a tilted orbit round the medal
+        float o = ease(uOrbit*1.5 - aSeed.w*.5);
+        float oa = aSeed.y*6.28318 + uT*(.75 - aSeed.x*.3), or_ = 3.15 + aSeed.x*2.5 + (aSeed.z-.5)*.25;
+        vec3 p3 = vec3(cos(oa)*or_, sin(oa)*or_*.22 + (aSeed.w-.5)*.1, sin(oa)*or_*.95);
+        p3.xy = mat2(.956,.292,-.292,.956)*p3.xy;
+        vec3 dir = normalize(vec3(position.xy, (aSeed.z-.35)*2.4) + 1e-4);
+        p = mix(p, p3, o) + dir*sin(o*3.14159)*(1.2 + aSeed.y*2.6);
+        // 4. rush past the camera
+        p += normalize(p + vec3(0.,0.,2.))*uFly*uFly*(6. + aSeed.y*10.);
+        vec4 mv = modelViewMatrix*vec4(p, 1.);
+        gl_Position = projectionMatrix*mv;
+        vec3 lift = max(aCol, vec3(.07,.12,.42));
+        vC = mix(mix(band(aSeed.x), lift*1.25 + .04, smoothstep(.55,1.,f)), band(aSeed.x), o);
+        float tw = .65 + .35*sin(uT*5. + aSeed.w*40.);
+        vA = mix(smoothstep(0.,.12,u)*(1.-smoothstep(.93,1.,u))*tw*1.15, 1., f); vA = mix(vA, tw*.75, o);
+        vA *= smoothstep(.1, 1.2, -mv.z);
+        float s = mix(.95 + aSeed.w*aSeed.w*2.6, .98, f); s = mix(s, .4 + aSeed.w*.9, o);
+        gl_PointSize = clamp(uSize*s/max(-mv.z,.1), 1., 46.);
+      }`,fragmentShader:`varying vec3 vC; varying float vA; uniform float uFade;
+      void main(){ float d = length(gl_PointCoord-.5); if (d > .5) discard; float g = smoothstep(.5,0.,d); gl_FragColor = vec4(vC*(.75+g*.7), g*vA*uFade); }`}));O.frustumCulled=!1,f.add(O);let re={uT:v.uT,uA:{value:0}},U=new g(new te(34,34),new w({transparent:!0,depthWrite:!1,depthTest:!1,blending:E,uniforms:re,vertexShader:"varying vec2 vU; void main(){ vU = uv-.5; gl_Position = projectionMatrix*modelViewMatrix*vec4(position,1.); }",fragmentShader:`varying vec2 vU; uniform float uT, uA;
+      void main(){ float d = length(vU), a = atan(vU.y, vU.x);
+        float r = .5+.5*sin(a*9. + uT*.5); r *= .5+.5*sin(a*14. - uT*.35); r = pow(r, 1.6);
+        vec3 warm = mix(vec3(1.,.62,.2), vec3(.12,.75,.42), smoothstep(-.12,.12,-vU.y));
+        float core = exp(-d*13.)*.9, beam = r*exp(-d*7.)*.75;
+        gl_FragColor = vec4(mix(vec3(.22,.4,1.), warm, .62)*(core+beam)*uA, 1.); }`}));U.position.z=-3,U.renderOrder=-2,f.add(U);let h=new Me,P={uT:v.uT,uMap:{value:A},uSweep:{value:-2},uA:{value:0},uHot:{value:0}},F=.3,se=new w({transparent:!0,uniforms:P,blending:we,vertexShader:"varying vec2 vU; varying vec3 vN; void main(){ vU = uv; vN = normalize(normalMatrix*normal); gl_Position = projectionMatrix*modelViewMatrix*vec4(position,1.); }",fragmentShader:`uniform sampler2D uMap; uniform float uSweep, uA, uHot; varying vec2 vU; varying vec3 vN;
+      void main(){ vec4 c = texture2D(uMap, vU); vec3 b = mix(vec3(.02,.05,.2), c.rgb, c.a);
+        float l = .5 + .5*max(vN.z, 0.); float s = vU.x + vU.y*.45 - uSweep;
+        b = b*l + vec3(1.,.95,.8)*(exp(-s*s*90.)*.6 + exp(-pow(s-.16,2.)*700.)*.35);
+        b += vec3(1.,.86,.55)*pow(clamp(1.-abs(vN.z),0.,1.),3.)*.5 + uHot*vec3(1.,.93,.78);
+        gl_FragColor = vec4(b, uA);
+        #include <colorspace_fragment>
+      }`}),le=new w({transparent:!0,uniforms:P,side:J,vertexShader:"varying vec3 vN, vP; void main(){ vN = normalize(normalMatrix*normal); vP = (modelViewMatrix*vec4(position,1.)).xyz; gl_Position = projectionMatrix*vec4(vP,1.); }",fragmentShader:`varying vec3 vN, vP; uniform float uA, uHot, uT;
+      void main(){ vec3 n = normalize(vN), r = reflect(normalize(vP), n);
+        float h = r.y*.5+.5, bands = smoothstep(.35,.5,h)*.7 + smoothstep(.72,.8,h)*(1.-smoothstep(.86,.95,h))*1.1 + pow(max(r.x*.6+r.z*.5,0.),6.)*.9;
+        vec3 c = mix(vec3(.2,.09,.01), vec3(1.,.68,.17), clamp(bands,0.,1.)) + vec3(1.,.9,.65)*max(bands-.85,0.)*1.1;
+        gl_FragColor = vec4(c + uHot*vec3(1.,.9,.7), uA);
+        #include <colorspace_fragment>
+      }`}),ce=new g(new ee(u,96),se);ce.position.z=F/2;let X=new g(new ee(u,96),se);X.position.z=-F/2,X.rotation.y=Math.PI;let ve=new g(new ze(u+.02,u+.02,F,128,1,!0),le);ve.rotation.x=Math.PI/2,h.add(ce,X,ve),[F/2,-F/2].forEach(e=>{let t=new g(new Ae(u+.03,.075,16,160),le);t.position.z=e,h.add(t)}),f.add(h);let Te=[[1,.5,.13],[.93,.96,1],[.08,.8,.42]].map((e,t)=>{let n={uC:{value:e},uP:{value:0}},i=new g(new te(2,2),new w({transparent:!0,depthWrite:!1,side:J,blending:E,uniforms:n,vertexShader:"varying vec2 vU; void main(){ vU = uv*2.-1.; gl_Position = projectionMatrix*modelViewMatrix*vec4(position,1.); }",fragmentShader:`varying vec2 vU; uniform vec3 uC; uniform float uP;
+        void main(){ float d = length(vU), w = .055*(1.-uP)+.012, e = (d-.8)/w; float a = (exp(-e*e)*.85 + exp(-abs(e)*.55)*.16)*(1.-uP)*(1.-smoothstep(.9,1.,d)); gl_FragColor = vec4(uC, a); }`}));return i.rotation.x=-.35-t*.25,i.rotation.y=(t-1)*.35,f.add(i),{m:i,u:n,t0:3+t*.13}}),ue=m?350:900,N=new Float32Array(ue*3);for(let e=0;e<ue;e++){let t=Math.random()*6.283,n=9+Math.random()*32;N[e*3]=Math.cos(t)*n,N[e*3+1]=Math.sin(t)*n,N[e*3+2]=-45+Math.random()*50}let de=new Q;de.setAttribute("position",new T(N,3)),f.add(new Z(de,new w({transparent:!0,depthWrite:!1,blending:E,uniforms:{uFade:v.uFade,uSize:v.uSize},vertexShader:"uniform float uSize; void main(){ vec4 mv = modelViewMatrix*vec4(position,1.); gl_Position = projectionMatrix*mv; gl_PointSize = clamp(uSize*.9/max(-mv.z,.1),1.,5.); }",fragmentShader:"uniform float uFade; void main(){ float d = length(gl_PointCoord-.5); gl_FragColor = vec4(.7,.8,1.,smoothstep(.5,0.,d)*.6*uFade); }"})));let C=9,me=.8,I=()=>{let e=innerWidth,t=innerHeight,n=e/t;r.setSize(e,t,!1),p.aspect=n,p.updateProjectionMatrix();let i=Math.tan(p.fov*Math.PI/360);C=Math.max(u/(i*.47),u/(i*n*.74)),me=C*i*(n<.8?.2:.27),v.uSize.value=t*M/(2*i)*(2*u/c)*1.75};I(),addEventListener("resize",I);let l={x:0,y:0,tx:0,ty:0},pe=e=>{l.tx=(e.clientX/innerWidth-.5)*2,l.ty=(e.clientY/innerHeight-.5)*2};addEventListener("pointermove",pe,{passive:!0});let _e=s.querySelector(".intro-flash");function b(e,t){let n=a(e,_,S-.05),i=Math.pow(n,2.2);l.x+=(l.tx-l.x)*.07,l.y+=(l.ty-l.y)*.07,v.uT.value=e,v.uForm.value=a(e,1.45,3.05),v.uOrbit.value=a(e,3.02,4.5),v.uFly.value=i*1.3,v.uFade.value=x(a(e,0,.5))*(1-a(e,S-.3,S));let q=x(a(e,0,2.7)),Le=1-.05*a(e,3.1,_);p.position.set(l.x*.45*q,-l.y*.3*q,(C+(1-q)*13)*Le-i*(C-.6)),p.lookAt(0,0,p.position.z-10),p.rotation.z=(1-q)*.9-i*.25;let ye=me*x(a(e,1.3,3))*(1-x(n));O.position.y=U.position.y=h.position.y=ye,Te.forEach(z=>{z.m.position.y=ye;let B=a(e,z.t0,z.t0+1.25);z.m.visible=B>0&&B<1,z.u.uP.value=B,z.m.scale.setScalar(1.5+Ee(B)*C*1.25)});let ge=a(e,3,3.18);h.visible=ge>0,P.uA.value=ge*(1-x(a(i,.42,.85))),P.uHot.value=Math.pow(1-a(e,3,3.75),2)*1.1,P.uSweep.value=e<4.4?-1:-.3+a(e,4.4,5.5)*2.2;let Y=Ue(a(e,3,4.9));h.rotation.set(.1*Math.sin(e*1.1)*Y+l.y*.2,(1-Y)*-Math.PI*4+.2*Math.sin(e*1.3)*Y+l.x*.3+i*1.2,0),h.scale.setScalar((.86+.14*Ee(a(e,3,3.7)))*(1+i*.6)),re.uA.value=.35*a(e,1.6,3)+.75*a(e,3,3.25)+Math.pow(1-a(e,3.02,3.9),2)*(e>3?.9:0),_e.style.opacity=e<2.92?0:e<3.02?(e-2.92)*6:.6*Math.pow(1-a(e,3.02,3.6),2),s.classList.toggle("named",e>=3.45&&e<_),s.classList.toggle("leaving",e>=_),s.style.opacity=1-x(a(e,S-.6,S)),e>=S-.7&&d.reveal(),t!==void 0&&(s.classList.add("named"),o.style.opacity=x(a(t,0,.8)),s.style.opacity=1-x(a(t,2.8,3.4)),t>2.7&&d.reveal()),r.render(f,p)}let y=0,$=0,G=0,H=0,K=0,D=!1,fe=!1;function W(){D||(D=!0,cancelAnimationFrame(G),removeEventListener("resize",I),removeEventListener("pointermove",pe),["keydown","wheel","touchmove"].forEach(e=>removeEventListener(e,R)),d.end(),f.traverse(e=>{e.geometry&&e.geometry.dispose(),e.material&&e.material.dispose()}),A.dispose(),r.dispose(),r.forceContextLoss())}let j=!1;function he(){j||D||(j=!0,d.reveal(),s.style.transition="opacity .45s",s.style.opacity=0,s.style.pointerEvents="none",setTimeout(W,460))}function R(e){(e.type!=="keydown"||/^(Escape|Enter| |ArrowDown|PageDown|End)$/.test(e.key))&&((e.key===" "||e.key==="Enter")&&e.preventDefault(),he())}s.querySelector(".intro-skip").addEventListener("click",he),addEventListener("keydown",R),addEventListener("wheel",R,{passive:!0}),addEventListener("touchmove",R,{passive:!0}),o.addEventListener("webglcontextlost",()=>W());function xe(e){if(D||fe)return;G=requestAnimationFrame(xe);let t=(e-$)/1e3;if($=e,y+=Math.min(t,.066),H++,H>5&&t>.04&&K++,(H===30||H===70)&&(K>12&&M>1&&(M=Math.max(1,M*.62),r.setPixelRatio(M),I()),K=0),d.calm&&!j){y>=3.4?W():b(4.95+y*.2,y);return}if(j){d.calm||b(Math.min(y,_));return}if(y>=S){W();return}b(y)}if(h.visible=!0,await r.compileAsync(f,p),!document.documentElement.classList.contains("intro-on")){r.dispose();return}try{sessionStorage.setItem("bmm_intro","1")}catch{}d.started=!0,s.classList.add("on"),s.addEventListener("intro:seek",e=>{fe=!0,cancelAnimationFrame(G),b(e.detail)}),d.calm?b(4.95,0):b(0),$=performance.now(),G=requestAnimationFrame(xe)}

@@ -8,6 +8,7 @@ const cfg = require('./config');
 const { db } = require('./db');
 require('./seed').run();
 const V = require('./views');
+const Search = require('./search');
 
 const app = express();
 app.set('trust proxy', 1);
@@ -48,7 +49,8 @@ app.use('/admin', (req, res, next) => { res.setHeader('X-Robots-Tag', 'noindex')
 // ?v= changes on every deploy, so admins never run a stale cached panel
 const adminHtml = fs.readFileSync(path.join(cfg.ROOT, 'public', 'admin', 'index.html'), 'utf8').replace(/\/admin\/admin\.(?:js|css)/g, `$&?v=${cfg.VERSION}`);
 app.get('/admin', (req, res) => res.set('Cache-Control', 'no-cache').type('html').send(adminHtml));
-app.use('/api/admin', require('./routes/admin'));
+// any admin change shows up in site search at once
+app.use('/api/admin', (req, res, next) => { if (req.method !== 'GET') res.on('finish', Search.invalidate); next(); }, require('./routes/admin'));
 app.use(require('./routes/public'));
 
 app.use((req, res) => {

@@ -2,6 +2,7 @@ const { db, settings } = require('./db');
 const cfg = require('./config');
 const U = require('./util');
 const D = require('./documents');
+const { TYPES } = require('./search');
 const { esc, fmtDate, STATES } = U;
 
 // ---------------------------------------------------------------- context
@@ -27,6 +28,8 @@ const ICON = {
 const social = (s) =>
   [['facebook', s.facebook], ['x', s.x], ['youtube', s.youtube], ['instagram', s.instagram], ['whatsapp', s.whatsapp ? 'https://wa.me/' + String(s.whatsapp).replace(/\D/g, '') : '']]
     .filter(([, u]) => u).map(([k, u]) => `<a class="soc" href="${esc(u)}" target="_blank" rel="noopener" aria-label="${k}">${ICON[k]}</a>`).join('');
+
+const SEARCH_IC = '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m15.5 15.5 5.5 5.5"/></svg>';
 
 // ----------------------------------------------------------------- layout
 function layout(c, { title, desc, body, active = '', home = false, og, noindex = false, extraHead = '', scripts = '' }) {
@@ -59,11 +62,13 @@ ${noindex ? '<meta name="robots" content="noindex,nofollow">' : ''}
 <link rel="icon" type="image/png" href="/img/favicon.png"><link rel="apple-touch-icon" href="/img/apple-touch-icon.png">
 <link rel="preload" href="/fonts/noto-sans-devanagari-devanagari-700-normal.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="/css/site.css?v=${cfg.VERSION}">
+${home ? `<script src="/js/intro-gate.js?v=${cfg.VERSION}"></script>` : ''}
 ${extraHead}
 <script type="application/ld+json">${JSON.stringify(ld)}</script>
 </head>
 <body class="${home ? 'is-home' : 'inner'}">
 <div class="preloader" aria-hidden="true"><img src="/img/logo.webp" alt=""><i></i></div>
+${home ? introStage(c) : ''}
 <div class="tri-bar"><i></i><i></i><i></i></div>
 <div class="ticker" role="marquee" aria-label="${L('सूचनाएँ', 'Notices')}"><b>${L('ताज़ा', 'LATEST')}</b><div class="ticker-track"><div class="ticker-in">${ticker}<i>✦</i>${ticker}</div></div></div>
 <header class="nav" id="nav">
@@ -73,6 +78,7 @@ ${extraHead}
     <div class="nav-cta-m"><a class="btn btn-ghost" href="/join">${L('सदस्य बनें', 'Join')}</a><a class="btn btn-gold" href="/donate">${L('दान करें', 'Donate')}</a></div>
   </nav>
   <div class="nav-right">
+    <a class="lang sr-btn" href="/search" data-search aria-label="${L('खोजें', 'Search')}" title="${L('खोजें', 'Search')} (Ctrl+K)">${SEARCH_IC}</a>
     <a class="lang" href="/lang/${otherLang}?next=${encodeURIComponent(c.req.originalUrl)}" title="Language">${lang === 'hi' ? 'EN' : 'हिं'}</a>
     <a class="btn btn-ghost hide-m" href="/join">${L('सदस्य बनें', 'Join')}</a>
     <a class="btn btn-gold hide-m" href="/donate">${L('दान करें', 'Donate')}</a>
@@ -81,6 +87,7 @@ ${extraHead}
 </header>
 <main id="main">${body}</main>
 ${joinPopup(c)}
+${searchBox(c)}
 <footer class="foot">
   <div class="foot-glow"></div>
   <div class="wrap foot-grid">
@@ -94,7 +101,7 @@ ${joinPopup(c)}
     <div><h4>${L('मीडिया', 'Media')}</h4>
       <a href="/press">${L('प्रेस विज्ञप्ति', 'Press releases')}</a><a href="/gallery">${L('फ़ोटो गैलरी', 'Photo gallery')}</a><a href="/gallery?tab=video">${L('वीडियो', 'Videos')}</a><a href="/documents">${L('दस्तावेज़ (PDF)', 'Documents (PDF)')}</a><a href="/events">${L('कार्यक्रम', 'Events')}</a></div>
     <div><h4>${L('जुड़ें', 'Get involved')}</h4>
-      <a href="/join">${L('सदस्यता फॉर्म', 'Become a member')}</a><a href="/card">${L('अपना सदस्यता कार्ड पाएँ', 'Get your member card')}</a><a href="/donate">${L('दान / सहयोग', 'Donate')}</a><a href="/contact">${L('संपर्क करें', 'Contact us')}</a></div>
+      <a href="/join">${L('सदस्यता फॉर्म', 'Become a member')}</a><a href="/card">${L('अपना सदस्यता कार्ड पाएँ', 'Get your member card')}</a><a href="/donate">${L('दान / सहयोग', 'Donate')}</a><a href="/contact">${L('संपर्क करें', 'Contact us')}</a><a href="/search" data-search>${L('वेबसाइट में खोजें', 'Search the site')}</a><a href="/?intro=1">${L('ओपनिंग एनिमेशन देखें', 'Watch the opening')}</a></div>
     <div><h4>${L('संपर्क', 'Contact')}</h4>
       <p class="muted">${nl2br(s.office_address)}</p>
       ${s.phone ? `<a href="tel:${esc(s.phone)}">📞 ${esc(s.phone)}</a>` : ''}
@@ -105,11 +112,47 @@ ${joinPopup(c)}
 </footer>
 <script src="/vendor/gsap.min.js" defer></script><script src="/vendor/ScrollTrigger.min.js" defer></script>
 <script src="/js/site.js?v=${cfg.VERSION}" defer></script>
-${home ? '<script src="/js/hero3d.js" type="module" defer></script>' : ''}
+${home ? `<script src="/js/3d/intro.js?v=${cfg.VERSION}" type="module"></script><script src="/js/3d/hero3d.js?v=${cfg.VERSION}" type="module"></script>` : ''}
 ${scripts}
 </body></html>`;
 }
 
+
+// 3D opening (src/intro.js). Hidden unless /js/intro-gate.js turns it on, so the page never depends on it.
+function introStage(c) {
+  const { L, s } = c, name = L(s.site_name, s.site_name_en);
+  return `<div class="intro" id="intro" role="dialog" aria-label="${L('स्वागत एनिमेशन', 'Welcome animation')}">
+  <canvas aria-hidden="true"></canvas><div class="intro-load" aria-hidden="true"><i></i></div>
+  <div class="intro-tx"><p class="intro-name">${name.split(/\s+/).map((w) => `<span class="iw"><span>${esc(w)}</span></span>`).join(' ')}</p><i class="intro-line"></i><p class="intro-tag">${esc(L(s.tagline, s.tagline_en))}</p></div>
+  <button type="button" class="intro-skip">${L('आगे बढ़ें', 'Skip')} <span aria-hidden="true">→</span></button><div class="intro-flash" aria-hidden="true"></div></div>`;
+}
+
+const QUICK = [['/join', 'सदस्य बनें', 'Join'], ['/leaders', 'नेतृत्व', 'Leadership'], ['/press', 'प्रेस विज्ञप्ति', 'Press'], ['/documents', 'दस्तावेज़', 'Documents'], ['/events', 'कार्यक्रम', 'Events'], ['/card', 'सदस्यता कार्ड', 'Member card'], ['/contact', 'संपर्क', 'Contact']];
+const quickLinks = (c) => `<div class="sr-quick">${QUICK.map(([h, hi, en]) => `<a href="${h}">${c.L(hi, en)}</a>`).join('')}</div>`;
+function searchBox(c) {
+  const { L } = c;
+  return `<div class="sr" id="search" role="dialog" aria-modal="true" aria-label="${L('वेबसाइट में खोजें', 'Search the site')}" hidden
+  data-types="${esc(JSON.stringify(Object.fromEntries(TYPES.map((t) => [t.key, [t.icon, L(t.hi, t.en)]]))))}" data-none="${L('कोई परिणाम नहीं मिला। दूसरे शब्द से खोजें।', 'No results. Try another word.')}" data-err="${L('खोज अभी नहीं हो सकी। थोड़ी देर बाद प्रयास करें।', 'Search is unavailable right now. Please try again shortly.')}" data-all="${L('सभी {n} परिणाम देखें', 'See all {n} results')}" data-found="${L('{n} परिणाम', '{n} results')}">
+  <div class="sr-box"><form action="/search" role="search">${SEARCH_IC}<input type="search" name="q" maxlength="80" autocomplete="off" spellcheck="false" placeholder="${L('नाम, प्रेस विज्ञप्ति, दस्तावेज़ खोजें…', 'Search names, press, documents…')}" role="combobox" aria-expanded="false" aria-controls="srList" aria-autocomplete="list" aria-label="${L('खोजें', 'Search')}"><button type="button" class="sr-x" data-sr-close aria-label="${L('बंद करें', 'Close')}">×</button></form>
+  <div class="sr-hint"><p class="muted tiny">${L('हिंदी या अंग्रेज़ी अक्षरों में लिखें — जैसे “मुमताज़” या “mumtaz”', 'Type in Hindi or English letters, e.g. “मुमताज़” or “mumtaz”')}</p>${quickLinks(c)}</div>
+  <div class="sr-list" id="srList" role="listbox" aria-label="${L('परिणाम', 'Results')}"></div><p class="sr-only" role="status" aria-live="polite"></p>
+  <div class="sr-foot hide-m tiny muted"><span><kbd>↑</kbd> <kbd>↓</kbd> ${L('चुनें', 'move')}</span><span><kbd>Enter</kbd> ${L('खोलें', 'open')}</span><span><kbd>Esc</kbd> ${L('बंद करें', 'close')}</span></div></div></div>`;
+}
+function searchPage(c, { q, total, counts, items, type, page, pages }) {
+  const { L } = c, T = Object.fromEntries(TYPES.map((t) => [t.key, t]));
+  const link = (o) => '/search?' + new URLSearchParams(Object.entries({ q, type, ...o }).filter(([, v]) => v)).toString();
+  const sum = Object.values(counts).reduce((a, b) => a + b, 0);
+  const row = (r) => `<a class="card sr-row" href="${esc(r.url)}"${r.video ? ` data-video="${esc(r.video)}"` : ''}><span class="sr-ic" aria-hidden="true">${r.img ? `<img src="${esc(r.img)}" alt="" loading="lazy">` : T[r.type].icon}</span><span><small>${L(T[r.type].hi, T[r.type].en)}${r.date ? ' • ' + fmtDate(r.date, c.lang) : ''}</small><b>${r.title}</b>${r.sub ? `<em>${r.sub}</em>` : ''}${r.text ? `<p>${r.text}</p>` : ''}</span></a>`;
+  const from = Math.max(1, Math.min(page - 2, pages - 4)), nums = Array.from({ length: Math.min(5, pages) }, (_, i) => from + i);
+  const body = `${head(c, L('खोज', 'Search'), q ? L(`“${q}” के परिणाम`, `Results for “${q}”`) : L('वेबसाइट में खोजें', 'Search the site'))}
+  <section class="sec doc-sec"><div class="wrap narrow">
+  <form class="doc-q sr-form" action="/search" role="search"><input type="search" name="q" value="${esc(q)}" maxlength="80" required minlength="2" placeholder="${L('नाम, प्रेस विज्ञप्ति, दस्तावेज़ खोजें…', 'Search names, press, documents…')}" aria-label="${L('खोजें', 'Search')}"><button class="btn btn-gold">${L('खोजें', 'Search')}</button></form>
+  ${sum ? `<div class="tabs sr-tabs"><a class="${type ? '' : 'on'}" href="${esc(link({ type: '' }))}">${L('सभी', 'All')} ${sum}</a>${TYPES.filter((t) => counts[t.key]).map((t) => `<a class="${t.key === type ? 'on' : ''}" href="${esc(link({ type: t.key }))}">${L(t.hi, t.en)} ${counts[t.key]}</a>`).join('')}</div>` : ''}
+  ${items.length ? `<div class="sr-rows">${items.map(row).join('')}</div>` : q ? empty(L('कोई परिणाम नहीं मिला। दूसरे शब्द से खोजें।', 'No results. Try another word.')) : ''}
+  ${items.length ? '' : quickLinks(c)}
+  ${pages > 1 ? `<nav class="pager" aria-label="${L('पृष्ठ', 'Pages')}">${nums.map((n) => `<a class="${n === page ? 'on' : ''}" href="${esc(link({ page: n }))}">${n}</a>`).join('')}</nav>` : ''}</div></section>`;
+  return layout(c, { title: q ? `${q} — ${L('खोज', 'Search')}` : L('खोज', 'Search'), body, noindex: true });
+}
 
 const NO_POPUP = /^\/(join|donate|pay|card|verify|receipt)/;
 function joinPopup(c) {
@@ -590,7 +633,7 @@ function notFound(c) {
 }
 
 module.exports = {
-  ctxOf, layout, home, aboutPage, cmsPage, leadersPage, pressList, pressArticle, galleryPage, albumPage, documentsPage, documentPage, eventsPage, unitsPage,
+  ctxOf, layout, searchPage, home, aboutPage, cmsPage, leadersPage, pressList, pressArticle, galleryPage, albumPage, documentsPage, documentPage, eventsPage, unitsPage,
   joinPage, joinDone, donatePage, payStatusPage, upiPage, mockPage, utrDone, receiptPage, cardLookupPage, cardPage, verifyPage,
   contactPage, notFound, idCardHtml,
 };

@@ -5,7 +5,13 @@ import {
 
 const canvas = document.getElementById('hero3d');
 if (canvas) {
-  try { boot(canvas); } catch (e) { canvas.style.display = 'none'; console.warn('3D disabled:', e.message); }
+  // the globe sits far below the fold: start it only when the visitor gets near it
+  const io = new IntersectionObserver((es) => {
+    if (!es.some((e) => e.isIntersecting)) return;
+    io.disconnect();
+    try { boot(canvas); } catch (e) { canvas.style.display = 'none'; console.warn('3D disabled:', e.message); }
+  }, { rootMargin: '700px 0px' });
+  io.observe(canvas);
 }
 
 function boot(canvas) {

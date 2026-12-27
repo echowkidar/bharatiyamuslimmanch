@@ -9,6 +9,7 @@ const V = require('../views');
 const S = require('../services');
 const phonepe = require('../phonepe');
 const D = require('../documents');
+const Search = require('../search');
 
 const r = express.Router();
 const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 6 * 1024 * 1024, files: 1 } });
@@ -59,6 +60,19 @@ r.get('/gallery/:id', (req, res, next) => {
   const photos = db.prepare(`SELECT * FROM media WHERE album_id=? AND type='photo' ORDER BY sort,id`).all(a.id);
   html(res, V.albumPage(V.ctxOf(req), a, photos));
 });
+// ---------------------------------------------------------------- search
+const sLim = lim(90, 1);
+r.get('/search', sLim, (req, res) => {
+  const c = V.ctxOf(req), per = 12, type = Search.TYPES.some((t) => t.key === req.query.type) ? req.query.type : '';
+  const page = Math.min(100, Math.max(1, parseInt(req.query.page) || 1));
+  const out = Search.search(req.query.q, { type, limit: per, offset: (page - 1) * per, lang: c.lang });
+  html(res, V.searchPage(c, { ...out, type, page, pages: Math.ceil(out.total / per) }));
+});
+r.get('/api/search', sLim, (req, res) => {
+  const out = Search.search(req.query.q, { limit: 8, lang: V.ctxOf(req).lang });
+  res.set('Cache-Control', 'no-store').json({ ok: true, ...out });
+});
+
 // --------------------------------------------------------- documents (PDF)
 r.get('/documents', (req, res) => {
   const per = 12, cat = D.category(req.query.cat) ? req.query.cat : '';
@@ -261,6 +275,6 @@ r.get('/sitemap.xml', (req, res) => {
   db.prepare(`SELECT id FROM documents WHERE status='published'`).all().forEach((d) => urls.push('/documents/' + d.id));
   res.type('xml').send(`<?xml version="1.0" encoding="UTF-8"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">${urls.map((u) => `<url><loc>${cfg.SITE_URL}${u}</loc></url>`).join('')}</urlset>`);
 });
-r.get('/robots.txt', (req, res) => res.type('text').send(`User-agent: *\nAllow: /\nDisallow: /admin\nDisallow: /api/\nDisallow: /pay/\nDisallow: /receipt/\nDisallow: /card/\nSitemap: ${cfg.SITE_URL}/sitemap.xml\n`));
+r.get('/robots.txt', (req, res) => res.type('text').send(`User-agent: *\nAllow: /\nDisallow: /admin\nDisallow: /api/\nDisallow: /pay/\nDisallow: /receipt/\nDisallow: /card/\nDisallow: /search\nSitemap: ${cfg.SITE_URL}/sitemap.xml\n`));
 
 module.exports = r;

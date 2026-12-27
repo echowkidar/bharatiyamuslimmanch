@@ -8,7 +8,7 @@
     "start": "node server/index.js",
     "dev": "node --watch server/index.js",
     "seed": "node server/seed.js",
-    "build:3d": "esbuild src/hero3d.js --bundle --minify --format=esm --target=es2020 --outfile=public/js/hero3d.js"
+    "build:3d": "node -e \"fs.rmSync('public/js/3d',{recursive:true,force:true})\" && esbuild src/hero3d.js src/intro.js --bundle --splitting --minify --format=esm --target=es2020 --outdir=public/js/3d"
   },
   "engines": {
     "node": ">=22.13"

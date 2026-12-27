@@ -8,8 +8,11 @@
 
   // preloader
   const ready = () => document.body.classList.add('ready');
-  if (document.readyState === 'complete') setTimeout(ready, 150); else addEventListener('load', () => setTimeout(ready, 150));
-  setTimeout(ready, 2500);
+  if (document.documentElement.classList.contains('intro-on')) addEventListener('intro:reveal', ready, { once: true }); // the 3D opening hands over to the hero
+  else {
+    if (document.readyState === 'complete') setTimeout(ready, 150); else addEventListener('load', () => setTimeout(ready, 150));
+    setTimeout(ready, 2500);
+  }
 
   // nav
   const nav = $('#nav'), burger = $('#burger');
@@ -145,7 +148,10 @@
   const joinedAt = +safe.get('bmm_joined');
   if ((location.pathname !== '/' && safe.get('bmm_jm_seen', true)) || (joinedAt && Date.now() - joinedAt < 365 * 864e5)) return;
   let last;
-  const open = () => { m.hidden = false; last = document.activeElement; document.body.style.overflow = 'hidden'; setTimeout(() => { const i = $('input[name=name]'); i && i.focus({ preventScroll: true }); }, 350); };
+  const open = () => {
+    const sr = document.getElementById('search');
+    if (sr && !sr.hidden) { sr.addEventListener('sr:close', () => setTimeout(open, 600), { once: true }); return; } // never on top of a search
+    m.hidden = false; last = document.activeElement; document.body.style.overflow = 'hidden'; setTimeout(() => { const i = $('input[name=name]'); i && i.focus({ preventScroll: true }); }, 350); };
   const close = () => { m.hidden = true; document.body.style.overflow = ''; safe.set('bmm_jm_seen', '1', true); last && last.focus && last.focus(); };
   m.addEventListener('click', (e) => { if (e.target === m || e.target.closest('[data-jm-close]')) close(); });
   addEventListener('keydown', (e) => { if (!m.hidden && e.key === 'Escape') close(); });
@@ -166,5 +172,69 @@
     } catch (er) { err.textContent = er.message; btn.disabled = false; btn.innerHTML = label; }
   });
   const go = () => setTimeout(open, 900);
-  if (document.body.classList.contains('ready')) go(); else addEventListener('load', go, { once: true });
+  if (document.documentElement.classList.contains('intro-on')) addEventListener('intro:done', () => setTimeout(go, 1600), { once: true }); // let the hero be seen first
+  else if (document.body.classList.contains('ready')) go(); else addEventListener('load', go, { once: true });
+})();
+
+// ===== site search (icon, Ctrl+K or "/"); without JS the icon simply opens /search =====
+(() => {
+  const m = document.getElementById('search'); if (!m) return;
+  const $ = (s) => m.querySelector(s), form = $('form'), inp = $('input'), list = $('.sr-list'), hint = $('.sr-hint'), status = $('[role=status]');
+  const types = JSON.parse(m.dataset.types), attr = (s) => String(s).replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;');
+  let last, timer, ctl, sel = -1;
+  const opts = () => [...list.querySelectorAll('a')];
+  const pick = (i) => {
+    const o = opts(); sel = o.length ? (i + o.length) % o.length : -1;
+    o.forEach((a, n) => a.setAttribute('aria-selected', n === sel));
+    if (sel < 0) { inp.removeAttribute('aria-activedescendant'); return; }
+    inp.setAttribute('aria-activedescendant', o[sel].id); o[sel].scrollIntoView({ block: 'nearest' });
+  };
+  const show = (h, msg) => { list.innerHTML = h; hint.hidden = !!h; status.textContent = msg || ''; inp.setAttribute('aria-expanded', String(opts().length > 0)); pick(-1); sel = -1; opts().forEach((a) => a.setAttribute('aria-selected', 'false')); inp.removeAttribute('aria-activedescendant'); };
+  const run = async () => {
+    const q = inp.value.trim(); ctl && ctl.abort();
+    if (q.length < 2) { m.classList.remove('busy'); show(''); return; }
+    const my = ctl = new AbortController(); m.classList.add('busy');
+    try {
+      const r = await fetch('/api/search?q=' + encodeURIComponent(q), { signal: my.signal });
+      if (!r.ok) throw new Error(r.status);
+      const j = await r.json();
+      // title/sub/text arrive from the server already escaped, with <mark> around the matches
+      const rows = j.items.map((x, i) => `<a role="option" tabindex="-1" id="sr${i}" href="${attr(x.url)}"${x.video ? ` data-video="${attr(x.video)}"` : ''}><span class="sr-ic" aria-hidden="true">${x.img ? `<img src="${attr(x.img)}" alt="">` : types[x.type][0]}</span><span><small>${types[x.type][1]}</small><b>${x.title}</b>${x.sub || x.text ? `<em>${x.sub || x.text}</em>` : ''}</span></a>`);
+      if (j.total > j.items.length) rows.push(`<a role="option" tabindex="-1" id="srAll" class="sr-all" href="/search?q=${encodeURIComponent(q)}">${m.dataset.all.replace('{n}', j.total)} →</a>`);
+      show(rows.join('') || `<p class="sr-none">${m.dataset.none}</p>`, j.total ? m.dataset.found.replace('{n}', j.total) : m.dataset.none);
+    } catch (e) { if (e.name !== 'AbortError') show(`<p class="sr-none">${m.dataset.err}</p>`, m.dataset.err); }
+    finally { if (my === ctl) m.classList.remove('busy'); }
+  };
+  const open = () => {
+    if (!m.hidden) return;
+    const nav = document.getElementById('nav'), burger = document.getElementById('burger');
+    nav.classList.remove('open'); burger && burger.setAttribute('aria-expanded', 'false');
+    last = document.activeElement; m.hidden = false; document.body.style.overflow = 'hidden'; inp.focus(); inp.select();
+  };
+  const close = () => { if (m.hidden) return; m.hidden = true; document.body.style.overflow = ''; last && last.focus && last.focus({ preventScroll: true }); m.dispatchEvent(new Event('sr:close')); };
+  const busyElsewhere = () => document.documentElement.classList.contains('intro-on') || document.querySelector('.jm:not([hidden]),.lb');
+  document.addEventListener('click', (e) => { if (e.target.closest('[data-search]') && !e.ctrlKey && !e.metaKey) { e.preventDefault(); open(); } });
+  m.addEventListener('click', (e) => {
+    if (e.target === m || e.target.closest('[data-sr-close]')) close();
+    else if (e.target.closest('.sr-list a[data-video]')) close(); // the video plays in the lightbox
+  });
+  addEventListener('keydown', (e) => {
+    if (m.hidden) {
+      const typing = /^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName) || e.target.isContentEditable;
+      if (((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') || (e.key === '/' && !typing && !e.ctrlKey && !e.metaKey && !e.altKey)) { if (busyElsewhere()) return; e.preventDefault(); open(); }
+      return;
+    }
+    if (e.key === 'Escape') { e.preventDefault(); close(); }
+    else if (e.key === 'ArrowDown') { e.preventDefault(); pick(sel + 1); }
+    else if (e.key === 'ArrowUp') { e.preventDefault(); pick(sel < 0 ? -1 : sel - 1); }
+    else if (e.key === 'Tab') { // keep focus inside the dialog
+      const f = [...m.querySelectorAll('input,button,.sr-hint:not([hidden]) a')], i = f.indexOf(document.activeElement);
+      e.preventDefault(); f[(i + (e.shiftKey ? -1 : 1) + f.length) % f.length].focus();
+    }
+  });
+  inp.addEventListener('input', () => { clearTimeout(timer); timer = setTimeout(run, 160); });
+  form.addEventListener('submit', (e) => {
+    const o = opts();
+    if (sel >= 0 && o[sel]) { e.preventDefault(); o[sel].click(); } else if (inp.value.trim().length < 2) e.preventDefault();
+  });
 })();
