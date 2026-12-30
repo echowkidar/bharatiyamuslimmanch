@@ -47,7 +47,7 @@ app.use(express.static(path.join(cfg.ROOT, 'public'), { maxAge: cfg.PROD ? '7d' 
 
 app.use('/admin', (req, res, next) => { res.setHeader('X-Robots-Tag', 'noindex'); next(); });
 // ?v= changes on every deploy, so admins never run a stale cached panel
-const adminHtml = fs.readFileSync(path.join(cfg.ROOT, 'public', 'admin', 'index.html'), 'utf8').replace(/\/admin\/(?:admin\.(?:js|css)|en\.js)/g, `$&?v=${cfg.VERSION}`);
+const adminHtml = fs.readFileSync(path.join(cfg.ROOT, 'public', 'admin', 'index.html'), 'utf8').replace(/\/(?:admin\/(?:admin\.(?:js|css)|en\.js)|js\/camera\.js)/g, `$&?v=${cfg.VERSION}`);
 app.get('/admin', (req, res) => res.set('Cache-Control', 'no-cache').type('html').send(adminHtml));
 // any admin change shows up in site search at once
 app.use('/api/admin', (req, res, next) => { if (req.method !== 'GET') res.on('finish', Search.invalidate); next(); }, require('./routes/admin'));

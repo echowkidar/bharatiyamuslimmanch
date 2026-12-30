@@ -56,7 +56,7 @@ function fieldHtml(f, v) {
   let inp;
   switch (f.t) {
     case 'textarea': inp = `<textarea ${a} rows="${f.rows || 3}">${esc(val)}</textarea>`; break;
-    case 'rich': inp = `<div class="rte" data-rte="${f.k}"><div class="tb"><button type="button" data-c="bold"><b>B</b></button><button type="button" data-c="italic"><i>I</i></button><button type="button" data-c="h2">H2</button><button type="button" data-c="h3">H3</button><button type="button" data-c="ul">${T('• सूची')}</button><button type="button" data-c="ol">${T('1. सूची')}</button><button type="button" data-c="quote">❝</button><button type="button" data-c="link">🔗</button><button type="button" data-c="img">${T('🖼️ फ़ोटो')}</button><button type="button" data-c="clear">${T('✕ फ़ॉर्मेट हटाएँ')}</button></div><div class="ed" contenteditable="true">${val}</div></div>`; break;
+    case 'rich': inp = `<div class="rte" data-rte="${f.k}"><div class="tb"><button type="button" data-c="bold"><b>B</b></button><button type="button" data-c="italic"><i>I</i></button><button type="button" data-c="h2">H2</button><button type="button" data-c="h3">H3</button><button type="button" data-c="ul">${T('• सूची')}</button><button type="button" data-c="ol">${T('1. सूची')}</button><button type="button" data-c="quote">❝</button><button type="button" data-c="link">🔗</button>${BMM_CAM.PHONE ? `<button type="button" data-c="cam">${T('📷 कैमरा')}</button>` : ''}<button type="button" data-c="img">${BMM_CAM.PHONE ? T('🖼️ गैलरी') : T('🖼️ फ़ोटो')}</button><button type="button" data-c="clear">${T('✕ फ़ॉर्मेट हटाएँ')}</button></div><div class="ed" contenteditable="true">${val}</div></div>`; break;
     case 'select': inp = `<select ${a}>${(typeof f.opts === 'function' ? f.opts() : f.opts).map((o) => { const [ov, ol] = Array.isArray(o) ? o : [o, o]; return `<option value="${esc(ov)}" ${String(ov) === String(val) ? 'selected' : ''}>${esc(ol)}</option>`; }).join('')}</select>`; break;
     case 'check': return `<label class="ck ${f.full ? 'full' : ''}"><input type="checkbox" ${a} ${+val ? 'checked' : ''}> ${f.label}</label>`;
     case 'image': case 'pdf': inp = `<div class="imgup" data-up="${f.k}" data-kind="${f.kind || (f.t === 'pdf' ? 'pdf' : 'image')}">${f.t === 'image' ? `<img src="${esc(val)}" ${val ? '' : 'hidden'}>` : `<span class="sm">${esc(val)}</span>`}<input type="hidden" name="${f.k}" value="${esc(val)}"><input type="file" accept="${f.t === 'pdf' ? 'application/pdf' : 'image/*'}"><button type="button" class="btn sm" data-clear>${T('हटाएँ')}</button></div>`; break;
@@ -70,9 +70,10 @@ function fieldHtml(f, v) {
 function wireForm(root) {
   $$('[data-up]', root).forEach((box) => {
     const file = $('input[type=file]', box), hid = $('input[type=hidden]', box), img = $('img', box);
+    if (img) BMM_CAM.wire(file, { label: T('🖼️ गैलरी'), cls: 'btn sm' });
     file.addEventListener('change', guard(async () => {
       if (!file.files[0]) return;
-      const fd = new FormData(); fd.append('file', file.files[0]); fd.append('kind', box.dataset.kind);
+      const fd = new FormData(); fd.append('file', img ? await BMM_CAM.shrink(file.files[0]) : file.files[0]); fd.append('kind', box.dataset.kind);
       const j = await api('/upload', { method: 'POST', body: fd }); hid.value = j.url;
       if (img) { img.src = j.url; img.hidden = false; } else $('span', box).textContent = j.url; toast(T('अपलोड हो गया'));
     }));
@@ -89,9 +90,9 @@ function wireForm(root) {
       else if (c === 'quote') document.execCommand('formatBlock', false, 'blockquote');
       else if (c === 'clear') { document.execCommand('removeFormat'); document.execCommand('formatBlock', false, 'p'); }
       else if (c === 'link') { const u = prompt(T('लिंक (https://...)')); if (u) document.execCommand('createLink', false, u); }
-      else if (c === 'img') {
-        const inp = document.createElement('input'); inp.type = 'file'; inp.accept = 'image/*';
-        inp.onchange = guard(async () => { const fd = new FormData(); fd.append('file', inp.files[0]); const j = await api('/upload', { method: 'POST', body: fd }); ed.focus(); document.execCommand('insertImage', false, j.url); });
+      else if (c === 'img' || c === 'cam') {
+        const inp = document.createElement('input'); inp.type = 'file'; inp.accept = 'image/*'; if (c === 'cam') inp.setAttribute('capture', 'environment');
+        inp.onchange = guard(async () => { const fd = new FormData(); fd.append('file', await BMM_CAM.shrink(inp.files[0])); const j = await api('/upload', { method: 'POST', body: fd }); ed.focus(); document.execCommand('insertImage', false, j.url); });
         inp.click();
       }
     }));
@@ -331,6 +332,7 @@ VIEWS.gallery = async (main) => {
       main._media = Object.fromEntries(j.rows.map((x) => [x.id, x]));
       main.innerHTML = head(T('गैलरी')) + tabs() + `<div class="card"><b>${T('YouTube वीडियो जोड़ें')}</b><div class="row" style="margin-top:.5rem"><input id="vu" placeholder="${T('YouTube लिंक')}" style="min-width:300px"><input id="vc" placeholder="${T('शीर्षक (हिंदी)')}" style="min-width:220px"><input id="ve" placeholder="${T('Title (English, वैकल्पिक)')}" style="min-width:220px"><button class="btn pri" id="addv">${T('जोड़ें')}</button></div></div><div class="tw"><table>${j.rows.map((v) => `<tr><td><img class="thumb" src="https://i.ytimg.com/vi/${esc(v.youtube_id)}/default.jpg"></td><td>${esc(v.caption)}${v.caption_en ? `<br><small class="mut">${esc(v.caption_en)}</small>` : ''}</td><td><a href="https://youtu.be/${esc(v.youtube_id)}" target="_blank">${T('खोलें')}</a></td><td style="white-space:nowrap"><button class="btn sm" data-cap="${v.id}">${T('संपादित')}</button> <button class="btn sm bad" data-delm="${v.id}">${T('हटाएँ')}</button></td></tr>`).join('') || `<tr><td class="mut">${T('कोई वीडियो नहीं')}</td></tr>`}</table></div>`;
     }
+    BMM_CAM.wire($('#files'), { label: T('🖼️ गैलरी'), cls: 'btn' });
   });
   const tabs = () => `<div class="tabs"><button data-tab="albums" class="${tab === 'albums' ? 'on' : ''}">${T('📁 एल्बम')}</button><button data-tab="loose" class="${tab === 'loose' ? 'on' : ''}">${T('🖼️ अन्य फ़ोटो')}</button><button data-tab="video" class="${tab === 'video' ? 'on' : ''}">${T('🎬 वीडियो')}</button></div>`;
   main.onclick = guard(async (e) => {
@@ -354,8 +356,8 @@ VIEWS.gallery = async (main) => {
     else if (b.id === 'up') {
       const fl = $('#files').files; if (!fl.length) return toast(T('फ़ोटो चुनें'), true);
       b.disabled = true; b.textContent = T('अपलोड हो रही है…');
-      const fd = new FormData(); if (album) fd.append('album_id', album.id); if ($('#cap')) fd.append('caption', $('#cap').value); [...fl].forEach((f) => fd.append('files', f));
-      try { const j = await api('/media/photos', { method: 'POST', body: fd }); toast(`${j.added} ${T('फ़ोटो जुड़ीं')}`); } finally { render(); }
+      const fd = new FormData(); if (album) fd.append('album_id', album.id); if ($('#cap')) fd.append('caption', $('#cap').value); 
+      try { for (const f of [...fl]) fd.append('files', await BMM_CAM.shrink(f)); const j = await api('/media/photos', { method: 'POST', body: fd }); toast(`${j.added} ${T('फ़ोटो जुड़ीं')}`); } finally { render(); }
     }
     else if (b.id === 'addv') { await api('/media/video', { method: 'POST', body: { url: $('#vu').value, caption: $('#vc').value, caption_en: $('#ve').value } }); render(); }
   });

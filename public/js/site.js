@@ -109,7 +109,8 @@
       const label = btn.innerHTML; btn.disabled = true; btn.textContent = '…';
       try {
         const isMulti = f.enctype === 'multipart/form-data';
-        const body = isMulti ? new FormData(f) : new URLSearchParams(new FormData(f));
+        const body = isMulti ? await BMM_CAM.formData(f) : new URLSearchParams(new FormData(f));
+        if (isMulti && body.get('photo') && body.get('photo').size > 5.5 * 1024 * 1024) throw new Error('फ़ोटो 5MB से छोटी होनी चाहिए।');
         const r = await fetch(f.action, { method: 'POST', body, headers: { 'X-Requested-With': 'XMLHttpRequest' } });
         const j = await r.json().catch(() => ({ ok: false, error: 'सर्वर से उत्तर नहीं मिला।' }));
         if (!j.ok) throw new Error(j.error || 'त्रुटि');
@@ -124,11 +125,14 @@
   if (amtIn) $$('.amt').forEach((b) => b.addEventListener('click', () => { amtIn.value = b.dataset.amt; $$('.amt').forEach((x) => x.classList.toggle('on', x === b)); }));
   if (amtIn) amtIn.addEventListener('input', () => $$('.amt').forEach((x) => x.classList.toggle('on', x.dataset.amt === amtIn.value)));
 
+  // on a phone the member photo opens the selfie camera; the gallery stays one tap away
+  const galLabel = document.documentElement.lang === 'en' ? '🖼️ Choose from gallery' : '🖼️ गैलरी से चुनें';
+  $$('input[type=file][name=photo]').forEach((i) => BMM_CAM.wire(i, { facing: 'user', label: galLabel, cls: 'btn btn-ghost', after: i.id === 'photoIn' ? i.parentElement.querySelector('small') : i }));
+
   // photo preview
   const pin = $('#photoIn');
   if (pin) pin.addEventListener('change', () => {
     const f = pin.files[0]; if (!f) return;
-    if (f.size > 5.5 * 1024 * 1024) { alert('फ़ोटो 5MB से छोटी होनी चाहिए।'); pin.value = ''; return; }
     const u = URL.createObjectURL(f); $('#photoBox').innerHTML = `<img src="${u}" alt="">`;
   });
 })();
@@ -171,11 +175,11 @@
   form.addEventListener('submit', async (e) => {
     e.preventDefault(); err.textContent = '';
     if (!form.checkValidity()) { form.reportValidity(); return; }
-    const f = form.photo && form.photo.files[0];
-    if (f && f.size > 5.5 * 1024 * 1024) { err.textContent = 'फ़ोटो 5MB से छोटी होनी चाहिए।'; return; }
     const label = btn.innerHTML; btn.disabled = true; btn.textContent = '…';
     try {
-      const r = await fetch(form.action, { method: 'POST', body: new FormData(form), headers: { 'X-Requested-With': 'XMLHttpRequest' } });
+      const body = await BMM_CAM.formData(form), f = body.get('photo');
+      if (f && f.size > 5.5 * 1024 * 1024) throw new Error('फ़ोटो 5MB से छोटी होनी चाहिए।');
+      const r = await fetch(form.action, { method: 'POST', body, headers: { 'X-Requested-With': 'XMLHttpRequest' } });
       const j = await r.json().catch(() => ({ ok: false, error: 'सर्वर से उत्तर नहीं मिला।' }));
       if (!j.ok) throw new Error(j.error || 'त्रुटि');
       safe.set('bmm_joined', String(Date.now()));

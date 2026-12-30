@@ -121,7 +121,7 @@ ${searchBox(c)}
     <span><a href="/p/privacy">${L('गोपनीयता नीति', 'Privacy')}</a> · <a href="/p/terms">${L('नियम व शर्तें', 'Terms')}</a> · <a href="/p/refund">${L('रिफंड नीति', 'Refunds')}</a></span></div>
 </footer>
 <script src="/vendor/gsap.min.js" defer></script><script src="/vendor/ScrollTrigger.min.js" defer></script>
-<script src="/js/site.js?v=${cfg.VERSION}" defer></script>
+<script src="/js/camera.js?v=${cfg.VERSION}" defer></script><script src="/js/site.js?v=${cfg.VERSION}" defer></script>
 ${home ? `<script src="/js/3d/intro.js?v=${cfg.VERSION}" type="module"></script><script src="/js/3d/hero3d.js?v=${cfg.VERSION}" type="module"></script>` : ''}
 ${scripts}
 </body></html>`;

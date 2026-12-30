@@ -386,3 +386,4 @@ html.intro-on .intro{display:block;position:fixed;inset:0;z-index:1000;backgroun
 .invite-q{text-align:center}.invite-q svg{display:block;width:100%;height:auto;background:#fff;border-radius:12px;padding:6px}.invite-q small{display:block;margin-top:.4rem;opacity:.8}
 .invite-s{display:grid;grid-template-columns:repeat(3,1fr);gap:.8rem;margin:1.6rem 0 .8rem;text-align:center}.invite-s>div{display:flex;flex-direction:column;padding:.9rem .5rem;border-radius:14px;border:1px solid var(--panel-b)}.invite-s dd{margin:0;font:800 1.9rem/1.2 Inter,var(--font);color:var(--gold2)}.invite-s dt{font-size:.88rem;opacity:.85}
 @media(max-width:640px){.invite-g{grid-template-columns:1fr}.invite-q{width:170px;margin:0 auto}.invite-l{flex-direction:column}.invite-s dd{font-size:1.5rem}.invite-s dt{font-size:.78rem}}
+.cam-gal{margin-top:.5rem;padding:.45rem 1rem;font-size:.85rem}.photo-pick{flex-wrap:wrap}.photo-pick small{flex:1}.photo-pick .cam-gal{margin-top:0}
